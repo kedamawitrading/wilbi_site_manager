@@ -1,0 +1,35 @@
+import 'package:flutter/material.dart';
+import 'package:wilbi_site_manager/models/site.dart';
+
+class SiteListTile extends StatelessWidget {
+  final Site site;
+  final VoidCallback onTap;
+
+  const SiteListTile({super.key, required this.site, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: ListTile(
+        leading: const Icon(Icons.location_on_outlined),
+        title: Text(site.name),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(site.region ?? 'Unassigned Region'),
+            const SizedBox(height: 4),
+            Text(
+              '${site.latitude.toStringAsFixed(4)},'
+              '${site.longitude.toStringAsFixed(4)}', //Bug Fixed = latitude to longitude
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        trailing: Chip(label: Text(site.status)),
+        onTap: onTap,
+      ),
+    );
+  }
+}
