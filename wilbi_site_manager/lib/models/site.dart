@@ -1,21 +1,19 @@
 /* This module defines the Site data model */
 
 class Site {
+  final String id;
+  final String name;
+  final double latitude;
+  final double longitude;
+  final String status;
+  final int? installationRound;
 
-    final String name;
-    final double latitude;
-    final double longitude;
-
-    String? region;
-    String status;
-
-    Site({
-        required this.name,
-        required this.latitude,
-        required this.longitude,
-        this.region,
-        this.status = 'pending',
-    });
-
-
+  Site({
+    required this.id,
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+    this.status = 'pending',
+    this.installationRound,
+  });
 }

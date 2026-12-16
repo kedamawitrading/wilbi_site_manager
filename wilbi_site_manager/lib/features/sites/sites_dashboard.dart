@@ -33,45 +33,65 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
   int get totalSites => sites.length;
 
+  int get selectedSites =>
+      sites.where((site) => site.installationRound != null).length;
+
+  int get notSelectedSites =>
+      sites.where((site) => site.installationRound == null).length;
+
   int get pendingSites =>
       sites.where((site) => site.status == 'pending').length;
 
   int get completedSites =>
       sites.where((site) => site.status == 'completed').length;
 
-  int get unassignedSites => sites.where((site) => site.region == null).length;
-
   Widget buildSummaryCards() {
     final summaries = [
       {
         'title': 'Total Sites',
         'value': totalSites,
-        'color': Colors.blue,
+        'color': Colors.black,
         'icon': Icons.location_on,
       },
       {
-        'title': 'Pending',
+        'title': 'Selected Sites',
+        'value': selectedSites,
+        'color': Colors.deepPurple,
+        'icon': Icons.location_off,
+      },
+      {
+        'title': 'Non-Selected Sites',
+        'value': notSelectedSites,
+        'color': Colors.red,
+        'icon': Icons.location_off,
+      },
+      {
+        'title': 'Pending Sites',
         'value': pendingSites,
         'color': Colors.orange,
         'icon': Icons.pending_actions,
       },
       {
-        'title': 'Completed',
+        'title': 'Completed Sites',
         'value': completedSites,
-        'color': Colors.green,
+        'color': Colors.blue,
         'icon': Icons.check_circle,
       },
       {
-        'title': 'Unassigned',
-        'value': unassignedSites,
-        'color': Colors.red,
-        'icon': Icons.location_off,
+        'title': 'Accepted Sites',
+        'value': completedSites,
+        'color': Colors.lightGreen,
+        'icon': Icons.check_circle,
       },
     ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 1000 ? 4 : 2;
+        final columns = constraints.maxWidth <= 750
+            ? 2
+            : constraints.maxWidth <= 1300
+            ? 3
+            : 6;
         const spacing = 12.0;
 
         final cardWidth =
@@ -203,7 +223,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
         actions: [
           IconButton(
             onPressed: () {
-              siteService.failNextRequest = true;
+              //siteService.failNextRequest = true; // For Testing Only
               loadSites();
             },
             icon: const Icon(Icons.refresh),

@@ -1,7 +1,5 @@
 /* This module provides the site data asynchronously */
 
-import 'dart:ffi';
-
 import '../models/site.dart';
 
 class SiteService {
