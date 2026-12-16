@@ -7,12 +7,20 @@ class SiteService {
 
   final List<Site> _sites = [
     Site(id: 'site-001', name: 'Bole', latitude: 8.98, longitude: 38.79),
-    Site(id: 'site-002', name: 'Megenagna', latitude: 9.02, longitude: 38.81),
+    Site(
+      id: 'site-002',
+      name: 'Megenagna',
+      latitude: 9.02,
+      longitude: 38.81,
+      installationRound: 1,
+      status: 'in_progress',
+    ),
     Site(
       id: 'site-003',
       name: 'Mexico',
       latitude: 9.00,
       longitude: 38.74,
+      installationRound: 1,
       status: 'completed',
     ),
     Site(
@@ -21,6 +29,7 @@ class SiteService {
       latitude: 9.04,
       longitude: 38.85,
       installationRound: 1,
+      status: 'pending',
     ),
   ];
 
@@ -39,7 +48,7 @@ class SiteService {
     required String name,
     required double latitude,
     required double longitude,
-    String staus = 'pending',
+    String staus = 'unknown',
   }) async {
     await Future.delayed(const Duration(milliseconds: 300));
 

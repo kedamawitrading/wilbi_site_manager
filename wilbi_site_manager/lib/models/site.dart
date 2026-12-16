@@ -13,7 +13,7 @@ class Site {
     required this.name,
     required this.latitude,
     required this.longitude,
-    this.status = 'pending',
+    this.status = 'non_selected',
     this.installationRound,
   });
 }

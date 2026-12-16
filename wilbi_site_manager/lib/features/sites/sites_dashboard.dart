@@ -42,6 +42,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
   int get pendingSites =>
       sites.where((site) => site.status == 'pending').length;
 
+  int get inProgressSites =>
+      sites.where((site) => site.status == 'in_progress').length;
+
   int get completedSites =>
       sites.where((site) => site.status == 'completed').length;
 
@@ -56,32 +59,32 @@ class _SitesDashboardState extends State<SitesDashboard> {
       {
         'title': 'Selected Sites',
         'value': selectedSites,
-        'color': Colors.deepPurple,
-        'icon': Icons.location_off,
+        'color': Colors.teal,
+        'icon': Icons.add_location_alt_rounded,
       },
       {
         'title': 'Non-Selected Sites',
         'value': notSelectedSites,
         'color': Colors.red,
-        'icon': Icons.location_off,
+        'icon': Icons.wrong_location_rounded,
       },
       {
         'title': 'Pending Sites',
         'value': pendingSites,
         'color': Colors.orange,
-        'icon': Icons.pending_actions,
+        'icon': Icons.pending_actions_rounded,
+      },
+      {
+        'title': 'In-Progress Sites',
+        'value': inProgressSites,
+        'color': Colors.blue,
+        'icon': Icons.handyman_rounded,
       },
       {
         'title': 'Completed Sites',
         'value': completedSites,
-        'color': Colors.blue,
-        'icon': Icons.check_circle,
-      },
-      {
-        'title': 'Accepted Sites',
-        'value': completedSites,
-        'color': Colors.lightGreen,
-        'icon': Icons.check_circle,
+        'color': Colors.green,
+        'icon': Icons.check_circle_rounded,
       },
     ];
 

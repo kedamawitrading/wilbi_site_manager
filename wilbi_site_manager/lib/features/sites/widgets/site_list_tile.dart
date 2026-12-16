@@ -15,7 +15,7 @@ class SiteListTile extends StatelessWidget {
         : 'Round ${site.installationRound}';
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: ListTile(
         leading: const Icon(Icons.location_on_outlined),
         title: Text(site.name),
