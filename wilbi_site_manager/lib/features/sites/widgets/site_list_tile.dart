@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site.dart';
+import 'package:wilbi_site_manager/ui/widgets/site_status_badge.dart';
 
 class SiteListTile extends StatelessWidget {
   final Site site;
@@ -27,7 +28,7 @@ class SiteListTile extends StatelessWidget {
             ),
           ],
         ),
-        trailing: Chip(label: Text(site.status)),
+        trailing: SiteStatusBadge(status: site.status),
         onTap: onTap,
       ),
     );
