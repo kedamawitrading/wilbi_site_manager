@@ -111,7 +111,7 @@ class _SiteFormState extends State<SiteForm> {
                 validator: (value) {
                   final latitude = double.tryParse(value ?? '');
 
-                  if (latitude == null || latitude.isFinite) {
+                  if (latitude == null || latitude.isInfinite) {
                     return 'Please enter a valid latitude value';
                   }
                   if (latitude < -90 || latitude > 90) {
@@ -137,7 +137,7 @@ class _SiteFormState extends State<SiteForm> {
                 validator: (value) {
                   final longitude = double.tryParse(value ?? '');
 
-                  if (longitude == null || longitude.isFinite) {
+                  if (longitude == null || longitude.isInfinite) {
                     return 'Please enter a valid longitude value';
                   }
 

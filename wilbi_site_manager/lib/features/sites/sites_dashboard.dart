@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
@@ -16,7 +17,7 @@ class SitesDashboard extends StatefulWidget {
 
 class _SitesDashboardState extends State<SitesDashboard> {
   final SiteService siteService = SiteService();
-  final bool canEditSites = false;
+  final bool canEditSites = true;
 
   @override
   void initState() {
@@ -156,7 +157,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
           site: site,
           canEdit: canEditSites,
           onEdit: () {
-            // To be Implmented
+            Navigator.pop(dialogContext);
+            openSiteForm(site: site);
           },
         );
 
@@ -218,6 +220,82 @@ class _SitesDashboardState extends State<SitesDashboard> {
     }
   }
 
+  // Form related Methods
+
+  Future<void> openSiteForm({Site? site}) async {
+    final result = await showDialog<Site>(
+      context: context,
+      builder: (dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+
+        final form = SiteForm(site: site);
+
+        if (screenWidth < 600) {
+          return Dialog.fullscreen(child: form);
+        }
+
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: form,
+          ),
+        );
+      },
+    );
+
+    // If user canceled of closed the form
+
+    if (result == null || !mounted) return;
+
+    try {
+      late Site savedSite;
+
+      if (site == null) {
+        savedSite = await siteService.addSite(
+          name: result.name,
+          latitude: result.latitude,
+          longitude: result.longitude,
+          status: result.status,
+        );
+      } else {
+        savedSite = await siteService.updateSite(result);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        if (site == null) {
+          sites = [...sites, savedSite];
+        } else {
+          final index = sites.indexWhere(
+            (existingSite) => existingSite.id == savedSite.id,
+          );
+          if (index != -1) {
+            sites[index] = savedSite;
+          }
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            site == null
+                ? 'Site Created Successfully'
+                : 'Site Updated Successfully',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save Site Data: $error')),
+      );
+
+      debugPrint('Failed to save site data: $error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -225,11 +303,17 @@ class _SitesDashboardState extends State<SitesDashboard> {
         title: const Text("WILBI Site Manager"),
         actions: [
           IconButton(
+            onPressed: () => openSiteForm(),
+            icon: const Icon(Icons.add_location_alt_outlined),
+            tooltip: 'Add A New Site',
+          ),
+          IconButton(
             onPressed: () {
               //siteService.failNextRequest = true; // For Testing Only
               loadSites();
             },
             icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh',
           ),
         ],
       ),
