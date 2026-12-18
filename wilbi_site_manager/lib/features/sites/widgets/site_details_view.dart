@@ -16,7 +16,7 @@ class SiteDetailsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roundLabel = site.installationRound == null
-        ? 'Not selected fot installation'
+        ? 'Not selected for installation'
         : 'Round ${site.installationRound}';
 
     return Padding(
@@ -56,7 +56,7 @@ class SiteDetailsView extends StatelessWidget {
           if (canEdit) ...[
             const SizedBox(height: 20),
             Align(
-              alignment: AlignmentGeometry.centerRight,
+              alignment: Alignment.centerRight,
               child: FilledButton.icon(
                 onPressed: onEdit,
                 icon: const Icon(Icons.edit),
