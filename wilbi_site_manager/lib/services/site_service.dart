@@ -48,7 +48,7 @@ class SiteService {
     required String name,
     required double latitude,
     required double longitude,
-    String staus = 'unknown',
+    String status = 'pending',
   }) async {
     await Future.delayed(const Duration(milliseconds: 300));
 
@@ -57,7 +57,7 @@ class SiteService {
       name: name,
       latitude: latitude,
       longitude: longitude,
-      status: staus,
+      status: status,
     );
 
     _sites.add(newSite);

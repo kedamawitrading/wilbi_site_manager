@@ -14,18 +14,6 @@ class SiteStatusBadge extends StatelessWidget {
     final String label;
 
     switch (normalizedStatus) {
-      case 'selected':
-        color = Colors.deepPurple;
-        icon = Icons.add_location_alt_rounded;
-        label = 'Selected';
-        break;
-
-      case 'non_selected':
-        color = Colors.red;
-        icon = Icons.wrong_location_rounded;
-        label = 'Not Selected';
-        break;
-
       case 'completed':
         color = Colors.green;
         icon = Icons.check_circle_rounded;

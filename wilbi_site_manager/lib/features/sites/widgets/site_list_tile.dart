@@ -26,7 +26,7 @@ class SiteListTile extends StatelessWidget {
             Text(roundLabel),
             const SizedBox(height: 4),
             Text(
-              '${site.latitude.toStringAsFixed(4)},'
+              '${site.latitude.toStringAsFixed(4)}, '
               '${site.longitude.toStringAsFixed(4)}', //Bug Fixed = latitude to longitude
               style: Theme.of(context).textTheme.bodySmall,
             ),
