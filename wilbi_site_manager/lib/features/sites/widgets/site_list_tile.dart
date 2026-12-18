@@ -10,8 +10,12 @@ class SiteListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final roundLabel = site.installationRound == null
+        ? 'Not selected for Installation'
+        : 'Round ${site.installationRound}';
+
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: ListTile(
         leading: const Icon(Icons.location_on_outlined),
         title: Text(site.name),
@@ -19,7 +23,7 @@ class SiteListTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(site.region ?? 'Unassigned Region'),
+            Text(roundLabel),
             const SizedBox(height: 4),
             Text(
               '${site.latitude.toStringAsFixed(4)},'

@@ -15,6 +15,10 @@ class SiteDetailsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final roundLabel = site.installationRound == null
+        ? 'Not selected fot installation'
+        : 'Round ${site.installationRound}';
+
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -39,13 +43,15 @@ class SiteDetailsView extends StatelessWidget {
           const Divider(),
           const SizedBox(height: 12),
 
-          _DetailedItem(label: 'Region', value: site.region ?? 'Unassigned'),
+          _DetailedItem(label: 'Site ID', value: site.id),
 
           _DetailedItem(label: 'Latitude', value: site.latitude.toString()),
 
           _DetailedItem(label: 'Longitude', value: site.longitude.toString()),
 
           _DetailedItem(label: 'Installation Status', value: site.status),
+
+          _DetailedItem(label: 'Installation Round', value: roundLabel),
 
           if (canEdit) ...[
             const SizedBox(height: 20),
