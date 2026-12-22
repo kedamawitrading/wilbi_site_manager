@@ -22,6 +22,18 @@ class InstallationRoundService {
     return row['status'] as String;
   }
 
+  Future<Map<String, String?>> getSelectionState() async {
+    final row = await supabase
+        .from('installation_selection')
+        .select('status, confirmed_at')
+        .eq('id', true)
+        .single();
+    return {
+      'status': row['status'] as String,
+      'confirmed_at': row['confirmed_at'] as String?,
+    };
+  }
+
   Future<Map<String, int>> getAssignedSiteCounts() async {
     final rows = await supabase
         .from('sites')
@@ -71,6 +83,71 @@ class InstallationRoundService {
     await supabase.rpc(
       'deactivate_installation_round',
       params: {'p_round_id': id},
+    );
+  }
+
+  Future<void> saveSelection(Map<String, String> assignments) async {
+    final payload = assignments.entries
+        .map(
+          (entry) => {
+            'site_id': entry.key,
+            'installation_round_id': entry.value,
+          },
+        )
+        .toList();
+    await supabase.rpc(
+      'save_installation_selection',
+      params: {'p_assignments': payload},
+    );
+  }
+
+  Future<void> confirmSelection() async {
+    await supabase.rpc('confirm_installation_selection');
+  }
+
+  Future<void> requestUnlock(String reason) async {
+    await supabase.rpc(
+      'request_selection_unlock',
+      params: {'p_reason': reason},
+    );
+  }
+
+  Future<bool> hasPendingUnlockRequest() async {
+    final userId = supabase.auth.currentUser?.id;
+    if (userId == null) return false;
+    final row = await supabase
+        .from('selection_unlock_requests')
+        .select('id')
+        .eq('requested_by', userId)
+        .eq('status', 'pending')
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingUnlockRequests() async {
+    final rows = await supabase
+        .from('selection_unlock_requests')
+        .select(
+          'id, request_reason, requested_at, '
+          'requester:profiles!selection_unlock_requests_requested_by_fkey(full_name)',
+        )
+        .eq('status', 'pending')
+        .order('requested_at');
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> reviewUnlockRequest({
+    required String requestId,
+    required String decision,
+    String? reason,
+  }) async {
+    await supabase.rpc(
+      'review_selection_unlock_request',
+      params: {
+        'p_request_id': requestId,
+        'p_decision': decision,
+        'p_review_reason': reason,
+      },
     );
   }
 }

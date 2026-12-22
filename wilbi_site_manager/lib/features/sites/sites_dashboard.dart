@@ -6,6 +6,8 @@ import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart
 import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/installation_rounds_dialog.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/installation_selection_dialog.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/selection_unlock_requests_dialog.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
@@ -198,6 +200,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   openInstallationRounds();
                 },
               ),
+              ListTile(
+                leading: const Icon(Icons.lock_open_outlined),
+                title: const Text('Selection Unlock Requests'),
+                subtitle: const Text('Review client requests to unlock selection'),
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  openUnlockRequests();
+                },
+              ),
             ],
           ),
         );
@@ -209,6 +220,29 @@ class _SitesDashboardState extends State<SitesDashboard> {
     await showDialog<void>(
       context: context,
       builder: (_) => InstallationRoundsDialog(
+        roundService: InstallationRoundService(),
+      ),
+    );
+    if (mounted) await loadSites();
+  }
+
+  Future<void> openInstallationSelection() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => Dialog.fullscreen(
+        child: InstallationSelectionDialog(
+          roundService: InstallationRoundService(),
+          siteService: siteService,
+        ),
+      ),
+    );
+    if (mounted) await loadSites();
+  }
+
+  Future<void> openUnlockRequests() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => SelectionUnlockRequestsDialog(
         roundService: InstallationRoundService(),
       ),
     );
@@ -745,6 +779,12 @@ class _SitesDashboardState extends State<SitesDashboard> {
               onPressed: () => openSiteForm(),
               icon: const Icon(Icons.add_location_alt_outlined),
               tooltip: 'Add A New Site',
+            ),
+          if (widget.profile.role == 'client')
+            IconButton(
+              onPressed: openInstallationSelection,
+              icon: const Icon(Icons.playlist_add_check_circle_outlined),
+              tooltip: 'Select Installation Rounds',
             ),
           IconButton(
             onPressed: () {
