@@ -5,9 +5,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/installation_rounds_dialog.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
+import 'package:wilbi_site_manager/services/installation_round_service.dart';
 import 'package:wilbi_site_manager/services/user_service.dart';
 import 'package:wilbi_site_manager/ui/widgets/site_summary_card_widget.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_form.dart';
@@ -187,11 +189,30 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   );
                 },
               ),
+              ListTile(
+                leading: const Icon(Icons.format_list_numbered),
+                title: const Text('Installation Rounds'),
+                subtitle: const Text('Configure rounds and site limits'),
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  openInstallationRounds();
+                },
+              ),
             ],
           ),
         );
       },
     );
+  }
+
+  Future<void> openInstallationRounds() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => InstallationRoundsDialog(
+        roundService: InstallationRoundService(),
+      ),
+    );
+    if (mounted) await loadSites();
   }
 
   Future<void> openUserForm() async {
@@ -237,6 +258,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
   }
 
   void showSiteDetails(Site site) {
+    final canEditChecklist =
+        widget.profile.isAdmin ||
+        (widget.profile.role == 'site_manager' &&
+            site.siteManagerId == widget.profile.id);
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -245,12 +271,27 @@ class _SitesDashboardState extends State<SitesDashboard> {
         final detailsView = SiteDetailsView(
           site: site,
           canEdit: canEditSites,
+          canEditChecklist: canEditChecklist,
           showAdminMetadata: widget.profile.isAdmin,
+          siteService: siteService,
+          onChecklistStatusChanged: (status) {
+            setState(() {
+              sites = sites
+                  .map(
+                    (existingSite) => existingSite.id == site.id
+                        ? existingSite.copyWith(status: status)
+                        : existingSite,
+                  )
+                  .toList();
+            });
+          },
           onEdit: () {
             Navigator.pop(dialogContext);
             openSiteForm(site: site);
           },
           onDelete: () => deleteSite(site, dialogContext),
+          onAssignManager: () => assignSiteManager(site, dialogContext),
+          onRemoveManager: () => removeSiteManager(site, dialogContext),
         );
 
         if (screenwidth < 600) {
@@ -265,6 +306,228 @@ class _SitesDashboardState extends State<SitesDashboard> {
         );
       },
     );
+  }
+
+  Future<void> removeSiteManager(
+    Site site,
+    BuildContext detailsContext,
+  ) async {
+    late final Site currentSite;
+    try {
+      currentSite = await siteService.getSiteById(
+        site.id,
+        includeAdminMetadata: true,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not refresh site assignment: $error')),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    if (currentSite.siteManagerId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This site has no assigned manager.')),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove Site Manager?'),
+        content: Text(
+          'Remove ${currentSite.siteManagerName ?? 'the assigned manager'} '
+          'from ${currentSite.name}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove Assignment'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await siteService.assignSiteManager(site.id, null);
+      final updatedSite = await siteService.getSiteById(
+        site.id,
+        includeAdminMetadata: true,
+      );
+      if (!mounted) return;
+
+      setState(() {
+        sites = sites
+            .map((existingSite) => existingSite.id == updatedSite.id
+                ? updatedSite
+                : existingSite)
+            .toList();
+      });
+      if (detailsContext.mounted) Navigator.pop(detailsContext);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Removed the site manager from ${updatedSite.name}.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not remove site manager: $error')),
+      );
+    }
+  }
+
+  Future<void> assignSiteManager(Site site, BuildContext detailsContext) async {
+    late final List<UserProfile> managers;
+    try {
+      managers = (await userService.getProfiles())
+          .where(
+            (profile) => profile.role == 'site_manager' && profile.isActive,
+          )
+          .toList();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load site managers: $error')),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    if (managers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('There are no active site managers.')),
+      );
+      return;
+    }
+
+    var selectedManagerId =
+        managers.any((profile) => profile.id == site.siteManagerId)
+        ? site.siteManagerId
+        : managers.first.id;
+
+    final selectedManagerIdResult = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Assign Site Manager'),
+          content: DropdownButtonFormField<String>(
+            initialValue: selectedManagerId,
+            decoration: const InputDecoration(
+              labelText: 'Site Manager',
+              border: OutlineInputBorder(),
+            ),
+            items: managers
+                .map(
+                  (profile) => DropdownMenuItem(
+                    value: profile.id,
+                    child: Text(profile.fullName),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value == null) return;
+              setDialogState(() => selectedManagerId = value);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, selectedManagerId),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (selectedManagerIdResult == null || !mounted) return;
+
+    late final Site currentSite;
+    try {
+      currentSite = await siteService.getSiteById(
+        site.id,
+        includeAdminMetadata: true,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not refresh site assignment: $error')),
+      );
+      return;
+    }
+
+    if (!mounted || currentSite.siteManagerId == selectedManagerIdResult)
+      return;
+
+    if (currentSite.siteManagerId != null) {
+      final selectedManager = managers.firstWhere(
+        (profile) => profile.id == selectedManagerIdResult,
+      );
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Change Site Manager?'),
+          content: Text(
+            'Assign ${selectedManager.fullName} to ${currentSite.name}? '
+            'This will replace ${currentSite.siteManagerName ?? 'the current manager'}.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Change Manager'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    try {
+      await siteService.assignSiteManager(site.id, selectedManagerIdResult);
+      final updatedSite = await siteService.getSiteById(
+        site.id,
+        includeAdminMetadata: true,
+      );
+      if (!mounted) return;
+
+      setState(() {
+        sites = sites
+            .map(
+              (existingSite) => existingSite.id == updatedSite.id
+                  ? updatedSite
+                  : existingSite,
+            )
+            .toList();
+      });
+      if (detailsContext.mounted) Navigator.pop(detailsContext);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Assigned ${updatedSite.siteManagerName ?? 'site manager'} to ${updatedSite.name}.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not assign site manager: $error')),
+      );
+    }
   }
 
   Future<void> deleteSite(Site site, BuildContext detailsContext) async {
@@ -333,9 +596,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete site: $error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not delete site: $error')));
     }
   }
 

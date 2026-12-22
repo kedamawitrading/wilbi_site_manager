@@ -32,14 +32,14 @@ class SiteListTile extends StatelessWidget {
               '${site.longitude.toStringAsFixed(4)}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            if (site.siteManagerId != null)
+            if (showAdminMetadata && site.siteManagerId != null)
               Text(
                 site.siteManagerName ?? 'Site manager assigned',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-            if (showAdminMetadata && site.cityName?.isNotEmpty == true)
+            if (site.cityName?.isNotEmpty == true)
               Text(site.cityName!),
-            if (showAdminMetadata && site.directions?.isNotEmpty == true)
+            if (site.directions?.isNotEmpty == true)
               Text(site.directions!, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),

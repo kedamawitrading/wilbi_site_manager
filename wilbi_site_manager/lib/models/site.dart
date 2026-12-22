@@ -81,14 +81,32 @@ class Site {
 
   String get installationRoundLabel {
     if (installationRoundId == null) return 'Not selected for installation';
-    if (installationRoundSequence != null) {
-      final roundName = installationRoundName;
-      return roundName == null || roundName.isEmpty
-          ? 'Round $installationRoundSequence'
-          : 'Round $installationRoundSequence: $roundName';
-    }
-    return installationRoundName ?? 'Assigned to an installation round';
+    if (installationRoundName?.isNotEmpty == true) return installationRoundName!;
+    return installationRoundSequence == null
+        ? 'Assigned to an installation round'
+        : 'Round $installationRoundSequence';
   }
+
+  Site copyWith({String? status}) => Site(
+    id: id,
+    name: name,
+    latitude: latitude,
+    longitude: longitude,
+    status: status ?? this.status,
+    cityName: cityName,
+    directions: directions,
+    wildberriesInternalId: wildberriesInternalId,
+    wildberriesExternalId: wildberriesExternalId,
+    siteManagerId: siteManagerId,
+    siteManagerName: siteManagerName,
+    installationRoundId: installationRoundId,
+    installationRoundName: installationRoundName,
+    installationRoundSequence: installationRoundSequence,
+    createdByName: createdByName,
+    updatedByName: updatedByName,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
 
   static DateTime? _dateTimeFrom(Object? value) => value is String
       ? DateTime.tryParse(value)
