@@ -5,15 +5,17 @@ import 'package:wilbi_site_manager/ui/widgets/site_status_badge.dart';
 class SiteListTile extends StatelessWidget {
   final Site site;
   final VoidCallback onTap;
+  final bool showAdminMetadata;
 
-  const SiteListTile({super.key, required this.site, required this.onTap});
+  const SiteListTile({
+    super.key,
+    required this.site,
+    required this.onTap,
+    this.showAdminMetadata = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final roundLabel = site.installationRound == null
-        ? 'Not selected for Installation'
-        : 'Round ${site.installationRound}';
-
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: ListTile(
@@ -23,13 +25,22 @@ class SiteListTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(roundLabel),
+            Text(site.installationRoundLabel),
             const SizedBox(height: 4),
             Text(
               '${site.latitude.toStringAsFixed(4)}, '
-              '${site.longitude.toStringAsFixed(4)}', //Bug Fixed = latitude to longitude
+              '${site.longitude.toStringAsFixed(4)}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            if (site.siteManagerId != null)
+              Text(
+                site.siteManagerName ?? 'Site manager assigned',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if (showAdminMetadata && site.cityName?.isNotEmpty == true)
+              Text(site.cityName!),
+            if (showAdminMetadata && site.directions?.isNotEmpty == true)
+              Text(site.directions!, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),
         trailing: SiteStatusBadge(status: site.status),

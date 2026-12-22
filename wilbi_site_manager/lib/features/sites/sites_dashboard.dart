@@ -1,15 +1,22 @@
 /* This module manages dashboard state and displays the UI */
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
 import 'package:wilbi_site_manager/models/site.dart';
+import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
+import 'package:wilbi_site_manager/services/user_service.dart';
 import 'package:wilbi_site_manager/ui/widgets/site_summary_card_widget.dart';
+import 'package:wilbi_site_manager/features/users/widgets/user_form.dart';
+import 'package:wilbi_site_manager/features/users/widgets/user_management_dialog.dart';
+import 'package:wilbi_site_manager/models/new_user.dart';
 
 class SitesDashboard extends StatefulWidget {
-  const SitesDashboard({super.key});
+  final UserProfile profile;
+  const SitesDashboard({super.key, required this.profile});
 
   @override
   State<SitesDashboard> createState() => _SitesDashboardState();
@@ -17,12 +24,12 @@ class SitesDashboard extends StatefulWidget {
 
 class _SitesDashboardState extends State<SitesDashboard> {
   final SiteService siteService = SiteService();
-  final bool canEditSites = true;
+  final UserService userService = UserService();
+  bool get canEditSites => widget.profile.isAdmin;
 
   @override
   void initState() {
     super.initState();
-    //siteService.failNextRequest = true;
     loadSites();
   }
 
@@ -35,10 +42,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
   int get totalSites => sites.length;
 
   int get selectedSites =>
-      sites.where((site) => site.installationRound != null).length;
+      sites.where((site) => site.installationRoundId != null).length;
 
   int get notSelectedSites =>
-      sites.where((site) => site.installationRound == null).length;
+      sites.where((site) => site.installationRoundId == null).length;
 
   int get pendingSites =>
       sites.where((site) => site.status == 'pending').length;
@@ -147,6 +154,88 @@ class _SitesDashboardState extends State<SitesDashboard> {
     );
   }
 
+  void showAdminSettings() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Admin Settings'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_1),
+                title: const Text('Add User'),
+                subtitle: const Text('Create a new user account'),
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  openUserForm();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.manage_accounts_outlined),
+                title: const Text('Manage Users'),
+                subtitle: const Text('Activate or deactivate accounts'),
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => UserManagementDialog(
+                      currentProfile: widget.profile,
+                      userService: userService,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> openUserForm() async {
+    final result = await showDialog<NewUser>(
+      context: context,
+      builder: (dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+
+        const form = UserForm();
+
+        if (screenWidth < 600) {
+          return Dialog.fullscreen(child: form);
+        }
+
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: form,
+          ),
+        );
+      },
+    );
+
+    if (result == null || !mounted) return;
+
+    try {
+      await userService.createUser(result);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('User invited successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to create user: $error')));
+
+      debugPrint('User provisioning failed: $error');
+    }
+  }
+
   void showSiteDetails(Site site) {
     showDialog<void>(
       context: context,
@@ -156,10 +245,12 @@ class _SitesDashboardState extends State<SitesDashboard> {
         final detailsView = SiteDetailsView(
           site: site,
           canEdit: canEditSites,
+          showAdminMetadata: widget.profile.isAdmin,
           onEdit: () {
             Navigator.pop(dialogContext);
             openSiteForm(site: site);
           },
+          onDelete: () => deleteSite(site, dialogContext),
         );
 
         if (screenwidth < 600) {
@@ -174,6 +265,78 @@ class _SitesDashboardState extends State<SitesDashboard> {
         );
       },
     );
+  }
+
+  Future<void> deleteSite(Site site, BuildContext detailsContext) async {
+    late final Site currentSite;
+    try {
+      currentSite = await siteService.getSiteById(
+        site.id,
+        includeAdminMetadata: true,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not check site before deletion: $error')),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    if (currentSite.installationRoundId != null ||
+        currentSite.status != 'pending') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Only unselected sites with no installation progress can be deleted.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (confirmationContext) => AlertDialog(
+        title: const Text('Delete Site?'),
+        content: Text(
+          'Delete "${currentSite.name}"? The site will be archived and hidden from the site list.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(confirmationContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(confirmationContext, true),
+            child: const Text('Delete Site'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await siteService.deleteSite(site.id);
+      if (!mounted) return;
+
+      setState(() {
+        sites.removeWhere((existingSite) => existingSite.id == site.id);
+      });
+      if (detailsContext.mounted) Navigator.pop(detailsContext);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Site deleted successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete site: $error')),
+      );
+    }
   }
 
   Future<void> loadSites() async {
@@ -193,7 +356,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
     }
 
     try {
-      final result = await siteService.getSites();
+      final result = await siteService.getSites(
+        includeAdminMetadata: widget.profile.isAdmin,
+      );
 
       if (!mounted || currentRequest != requestVersion) return;
 
@@ -255,7 +420,6 @@ class _SitesDashboardState extends State<SitesDashboard> {
           name: result.name,
           latitude: result.latitude,
           longitude: result.longitude,
-          status: result.status,
         );
       } else {
         savedSite = await siteService.updateSite(result);
@@ -296,24 +460,42 @@ class _SitesDashboardState extends State<SitesDashboard> {
     }
   }
 
+  Future<void> logout() async {
+    await Supabase.instance.client.auth.signOut();
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text("WILBI Site Manager"),
         actions: [
-          IconButton(
-            onPressed: () => openSiteForm(),
-            icon: const Icon(Icons.add_location_alt_outlined),
-            tooltip: 'Add A New Site',
-          ),
+          if (widget.profile.isAdmin)
+            IconButton(
+              onPressed: showAdminSettings,
+              icon: const Icon(Icons.settings),
+              tooltip: 'Admin Settings',
+            ),
+          if (widget.profile.isAdmin)
+            IconButton(
+              onPressed: () => openSiteForm(),
+              icon: const Icon(Icons.add_location_alt_outlined),
+              tooltip: 'Add A New Site',
+            ),
           IconButton(
             onPressed: () {
-              //siteService.failNextRequest = true; // For Testing Only
               loadSites();
             },
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
+          ),
+          IconButton(
+            onPressed: () {
+              logout();
+            },
+            icon: const Icon(Icons.logout),
+            tooltip: 'Log Out',
           ),
         ],
       ),
@@ -367,6 +549,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                     final site = sites[index];
                     return SiteListTile(
                       site: site,
+                      showAdminMetadata: widget.profile.isAdmin,
                       onTap: () {
                         showSiteDetails(site);
                       },

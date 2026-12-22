@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:wilbi_site_manager/features/auth/auth_gate.dart';
 import 'package:wilbi_site_manager/features/sites/sites_dashboard.dart';
 
 Future<void> main() async {
@@ -10,15 +11,7 @@ Future<void> main() async {
     publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
   );
 
-  try {
-    final response = await Supabase.instance.client
-        .from('connection_test')
-        .select();
-
-    debugPrint('Supabase response: $response');
-  } catch (error) {
-    debugPrint('Supabase connection test failed: $error');
-  }
+  //await Supabase.instance.client.auth.signOut();
 
   runApp(const WilbiApp());
 }
@@ -35,7 +28,7 @@ class WilbiApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      home: const SitesDashboard(),
+      home: const AuthGate(),
     );
   }
 }

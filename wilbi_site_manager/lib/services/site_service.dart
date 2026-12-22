@@ -1,81 +1,83 @@
-/* This module provides the site data asynchronously */
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/site.dart';
 
 class SiteService {
-  bool failNextRequest = false;
+  final SupabaseClient supabase = Supabase.instance.client;
 
-  final List<Site> _sites = [
-    Site(id: 'site-001', name: 'Bole', latitude: 8.98, longitude: 38.79),
-    Site(
-      id: 'site-002',
-      name: 'Megenagna',
-      latitude: 9.02,
-      longitude: 38.81,
-      installationRound: 1,
-      status: 'in_progress',
-    ),
-    Site(
-      id: 'site-003',
-      name: 'Mexico',
-      latitude: 9.00,
-      longitude: 38.74,
-      installationRound: 1,
-      status: 'completed',
-    ),
-    Site(
-      id: 'site-004',
-      name: 'CMC',
-      latitude: 9.04,
-      longitude: 38.85,
-      installationRound: 1,
-      status: 'pending',
-    ),
-  ];
+  static const _siteColumns =
+      'id, name, latitude, longitude, status, site_manager_id, '
+      'installation_round_id, '
+      'round:installation_rounds!sites_installation_round_id_fkey('
+      'name, sequence), '
+      'manager:profiles!sites_site_manager_id_fkey(full_name)';
 
-  Future<List<Site>> getSites() async {
-    await Future.delayed(const Duration(seconds: 5));
+  static const _adminSiteColumns =
+      '*, round:installation_rounds!sites_installation_round_id_fkey('
+      'name, sequence), '
+      'manager:profiles!sites_site_manager_id_fkey(full_name), '
+      'created_by_profile:profiles!sites_created_by_fkey(full_name), '
+      'updated_by_profile:profiles!sites_updated_by_fkey(full_name)';
 
-    if (failNextRequest) {
-      failNextRequest = false;
-      throw Exception('Simulated Network Failure');
-    }
+  Future<List<Site>> getSites({bool includeAdminMetadata = false}) async {
+    final rows = await supabase
+        .from('sites')
+        .select(includeAdminMetadata ? _adminSiteColumns : _siteColumns)
+        .eq('is_deleted', false)
+        .order('name');
 
-    return List<Site>.of(_sites);
+    return rows.map((row) => Site.fromMap(row)).toList();
   }
 
   Future<Site> addSite({
     required String name,
     required double latitude,
     required double longitude,
-    String status = 'pending',
   }) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    final newSite = Site(
-      id: 'site-${DateTime.now().microsecondsSinceEpoch}',
-      name: name,
-      latitude: latitude,
-      longitude: longitude,
-      status: status,
+    final created = await supabase.rpc(
+      'create_site',
+      params: {
+        'p_name': name,
+        'p_latitude': latitude,
+        'p_longitude': longitude,
+      },
     );
 
-    _sites.add(newSite);
-
-    return newSite;
+    final row = Map<String, dynamic>.from(created as Map);
+    return _getSite(row['id'] as String, includeAdminMetadata: true);
   }
 
   Future<Site> updateSite(Site updatedSite) async {
-    await Future.delayed(const Duration(milliseconds: 300));
+    await supabase.rpc(
+      'update_site',
+      params: {
+        'p_site_id': updatedSite.id,
+        'p_name': updatedSite.name,
+        'p_latitude': updatedSite.latitude,
+        'p_longitude': updatedSite.longitude,
+      },
+    );
 
-    final index = _sites.indexWhere((site) => site.id == updatedSite.id);
+    return _getSite(updatedSite.id, includeAdminMetadata: true);
+  }
 
-    if (index == -1) {
-      throw Exception('Site Not Found');
-    }
+  Future<void> deleteSite(String siteId) async {
+    await supabase.rpc('soft_delete_site', params: {'p_site_id': siteId});
+  }
 
-    _sites[index] = updatedSite;
+  Future<Site> getSiteById(String siteId, {bool includeAdminMetadata = false}) {
+    return _getSite(siteId, includeAdminMetadata: includeAdminMetadata);
+  }
 
-    return updatedSite;
+  Future<Site> _getSite(
+    String siteId, {
+    required bool includeAdminMetadata,
+  }) async {
+    final row = await supabase
+        .from('sites')
+        .select(includeAdminMetadata ? _adminSiteColumns : _siteColumns)
+        .eq('id', siteId)
+        .single();
+
+    return Site.fromMap(row);
   }
 }
