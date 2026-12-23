@@ -219,9 +219,21 @@ class _SitesDashboardState extends State<SitesDashboard> {
   Future<void> openInstallationRounds() async {
     await showDialog<void>(
       context: context,
-      builder: (_) => InstallationRoundsDialog(
-        roundService: InstallationRoundService(),
-      ),
+      builder: (BuildContext dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final content = InstallationRoundsDialog(
+          roundService: InstallationRoundService(),
+        );
+        if (screenWidth < 600) {
+          return Dialog.fullscreen(child: content);
+        }
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: content,
+          ),
+        );
+      },
     );
     if (mounted) await loadSites();
   }
@@ -229,12 +241,25 @@ class _SitesDashboardState extends State<SitesDashboard> {
   Future<void> openInstallationSelection() async {
     await showDialog<void>(
       context: context,
-      builder: (_) => Dialog.fullscreen(
-        child: InstallationSelectionDialog(
+      builder: (BuildContext dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final content = InstallationSelectionDialog(
           roundService: InstallationRoundService(),
           siteService: siteService,
-        ),
-      ),
+        );
+        if (screenWidth < 600) {
+          return Dialog.fullscreen(child: SizedBox.expand(child: content));
+        }
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SizedBox(
+              height: MediaQuery.of(dialogContext).size.height * 0.82,
+              child: content,
+            ),
+          ),
+        );
+      },
     );
     if (mounted) await loadSites();
   }
@@ -242,9 +267,21 @@ class _SitesDashboardState extends State<SitesDashboard> {
   Future<void> openUnlockRequests() async {
     await showDialog<void>(
       context: context,
-      builder: (_) => SelectionUnlockRequestsDialog(
-        roundService: InstallationRoundService(),
-      ),
+      builder: (BuildContext dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final content = SelectionUnlockRequestsDialog(
+          roundService: InstallationRoundService(),
+        );
+        if (screenWidth < 600) {
+          return Dialog.fullscreen(child: content);
+        }
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: content,
+          ),
+        );
+      },
     );
     if (mounted) await loadSites();
   }

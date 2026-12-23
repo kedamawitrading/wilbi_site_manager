@@ -67,11 +67,21 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
     ) + 1;
     final input = await showDialog<_RoundInput>(
       context: context,
-      builder: (_) => _RoundFormDialog(
-        title: 'Add Installation Round',
-        initialName: 'Round ${activeRounds.length + 1}',
-        submitLabel: 'Create Round',
-      ),
+      builder: (dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final content = _RoundFormDialog(
+          title: 'Add Installation Round',
+          initialName: 'Round ${activeRounds.length + 1}',
+          submitLabel: 'Create Round',
+        );
+        if (screenWidth < 600) return Dialog.fullscreen(child: content);
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: content,
+          ),
+        );
+      },
     );
     if (input == null || !mounted) return;
 
@@ -93,12 +103,22 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
   Future<void> editRound(InstallationRound round) async {
     final input = await showDialog<_RoundInput>(
       context: context,
-      builder: (_) => _RoundFormDialog(
-        title: 'Edit ${round.name}',
-        initialName: round.name,
-        initialTargetSites: round.targetSites,
-        submitLabel: 'Save Changes',
-      ),
+      builder: (dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final content = _RoundFormDialog(
+          title: 'Edit ${round.name}',
+          initialName: round.name,
+          initialTargetSites: round.targetSites,
+          submitLabel: 'Save Changes',
+        );
+        if (screenWidth < 600) return Dialog.fullscreen(child: content);
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: content,
+          ),
+        );
+      },
     );
     if (input == null || !mounted) return;
 
@@ -123,22 +143,17 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Deactivate Installation Round?'),
-        content: Text(
-          'Deactivate ${round.name}? The application will keep its historical record.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+      builder: (dialogContext) {
+        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final content = _DeactivateRoundDialog(roundName: round.name);
+        if (screenWidth < 600) return Dialog.fullscreen(child: content);
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: content,
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Deactivate'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
 
@@ -155,52 +170,71 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Installation Rounds'),
-      content: SizedBox(
+    return SizedBox(
         width: 520,
-        child: isLoading
-            ? const SizedBox(
-                height: 120,
-                child: Center(child: CircularProgressIndicator()),
-              )
-            : errorMessage != null
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 20, top: 12, right: 12),
+              child: Row(
                 children: [
-                  Text(errorMessage!),
-                  TextButton(
-                    onPressed: loadConfiguration,
-                    child: const Text('Retry'),
+                  Expanded(
+                    child: Text(
+                      'Installation Rounds',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
                   ),
                 ],
+              ),
+            ),
+            const Divider(height: 1),
+            if (isLoading)
+              const SizedBox(
+                height: 160,
+                child: Center(child: CircularProgressIndicator()),
               )
-            : ConstrainedBox(
+            else if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(errorMessage!),
+                    TextButton(
+                      onPressed: loadConfiguration,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              )
+            else
+              ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 460),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (isLocked)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          'Selection is confirmed. Round configuration is locked.',
-                        ),
-                      )
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          '${activeRounds.length} of 3 rounds configured. '
-                          'Keep at least 2 rounds active.',
-                        ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        isLocked
+                            ? 'Selection is confirmed. Round configuration is locked.'
+                            : '${activeRounds.length} of 3 rounds configured. '
+                                  'Keep at least 2 rounds active.',
                       ),
-                    Expanded(
+                    ),
+                    SizedBox(
+                      height: 320,
                       child: rounds.isEmpty
                           ? const Center(child: Text('No rounds configured.'))
                           : ListView.separated(
                               itemCount: rounds.length,
-                              separatorBuilder: (_, _) =>
+                              separatorBuilder: (context, index) =>
                                   const Divider(height: 1),
                               itemBuilder: (context, index) {
                                 final round = rounds[index];
@@ -213,7 +247,9 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
                                     assignedCount == 0;
 
                                 return ListTile(
-                                  contentPadding: EdgeInsets.zero,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
                                   title: Text(round.name),
                                   subtitle: Text(
                                     round.isActive
@@ -263,13 +299,8 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
                   ],
                 ),
               ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+          ],
         ),
-      ],
     );
   }
 }
@@ -321,55 +352,136 @@ class _RoundFormDialogState extends State<_RoundFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 400,
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              TextFormField(
-                initialValue: widget.initialName,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Round Name',
-                  border: OutlineInputBorder(),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter a round name.'
-                    : null,
-                onSaved: (value) => name = value!.trim(),
               ),
-              const SizedBox(height: 16),
-              TextFormField(
-                initialValue: widget.initialTargetSites.toString(),
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Maximum Sites',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  final count = int.tryParse(value ?? '');
-                  if (count == null || count < 0) {
-                    return 'Enter a whole number of 0 or more.';
-                  }
-                  return null;
-                },
-                onSaved: (value) => targetSites = int.parse(value!),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 16),
+          Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: widget.initialName,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Round Name',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a round name.'
+                      : null,
+                  onSaved: (value) => name = value!.trim(),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  initialValue: widget.initialTargetSites.toString(),
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Maximum Sites',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    final count = int.tryParse(value ?? '');
+                    if (count == null || count < 0) {
+                      return 'Enter a whole number of 0 or more.';
+                    }
+                    return null;
+                  },
+                  onSaved: (value) => targetSites = int.parse(value!),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(onPressed: submit, child: Text(widget.submitLabel)),
+              ],
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(onPressed: submit, child: Text(widget.submitLabel)),
-      ],
+    );
+  }
+}
+
+class _DeactivateRoundDialog extends StatelessWidget {
+  final String roundName;
+
+  const _DeactivateRoundDialog({required this.roundName});
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Deactivate Installation Round?',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context, false),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Deactivate $roundName? The application will keep its historical record.',
+          ),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Deactivate'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

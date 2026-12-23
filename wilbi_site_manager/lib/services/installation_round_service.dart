@@ -112,16 +112,17 @@ class InstallationRoundService {
     );
   }
 
-  Future<bool> hasPendingUnlockRequest() async {
+  Future<Map<String, dynamic>?> getLatestUnlockRequest() async {
     final userId = supabase.auth.currentUser?.id;
-    if (userId == null) return false;
+    if (userId == null) return null;
     final row = await supabase
         .from('selection_unlock_requests')
-        .select('id')
+        .select('status, review_reason, requested_at, reviewed_at')
         .eq('requested_by', userId)
-        .eq('status', 'pending')
+        .order('requested_at', ascending: false)
+        .limit(1)
         .maybeSingle();
-    return row != null;
+    return row == null ? null : Map<String, dynamic>.from(row);
   }
 
   Future<List<Map<String, dynamic>>> getPendingUnlockRequests() async {
