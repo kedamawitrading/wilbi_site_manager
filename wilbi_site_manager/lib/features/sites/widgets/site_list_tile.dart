@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/open_site_map_button.dart';
 import 'package:wilbi_site_manager/ui/widgets/site_status_badge.dart';
 
 class SiteListTile extends StatelessWidget {
@@ -43,7 +44,13 @@ class SiteListTile extends StatelessWidget {
               Text(site.directions!, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),
-        trailing: SiteStatusBadge(status: site.status),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OpenSiteMapButton(site: site, compact: true),
+            SiteStatusBadge(status: site.status),
+          ],
+        ),
         onTap: onTap,
       ),
     );

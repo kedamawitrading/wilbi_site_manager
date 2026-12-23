@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_checklist_panel.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/open_site_map_button.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 
@@ -99,6 +100,10 @@ class _SiteDetailsViewState extends State<SiteDetailsView> {
               value: widget.site.directions?.isNotEmpty == true
                   ? widget.site.directions!
                   : 'Not provided',
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OpenSiteMapButton(site: widget.site),
             ),
             SiteChecklistPanel(
               siteId: widget.site.id,

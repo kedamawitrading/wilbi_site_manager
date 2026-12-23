@@ -5,10 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/site_list_controls_dialog.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/installation_rounds_dialog.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/installation_selection_dialog.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/selection_unlock_requests_dialog.dart';
 import 'package:wilbi_site_manager/models/site.dart';
+import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
@@ -42,6 +44,104 @@ class _SitesDashboardState extends State<SitesDashboard> {
   bool isRefreshing = false;
   String? errorMessage;
   int requestVersion = 0;
+  SiteListControls siteListControls = const SiteListControls();
+
+  List<Site> get visibleSites {
+    final result = sites.where((site) {
+      if (siteListControls.status != '__all__' &&
+          site.status != siteListControls.status) {
+        return false;
+      }
+      if (siteListControls.round == '__unassigned__' &&
+          site.installationRoundId != null) {
+        return false;
+      }
+      if (siteListControls.round != '__all__' &&
+          siteListControls.round != '__unassigned__' &&
+          site.installationRoundId != siteListControls.round) {
+        return false;
+      }
+      if (siteListControls.assignment == '__assigned__' &&
+          (widget.profile.role == 'site_manager'
+              ? site.siteManagerId != widget.profile.id
+              : site.siteManagerId == null)) {
+        return false;
+      }
+      if (siteListControls.assignment == '__unassigned__' &&
+          site.siteManagerId != null) {
+        return false;
+      }
+      if (siteListControls.managerId != '__all__' &&
+          site.siteManagerId != siteListControls.managerId) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    int statusOrder(String status) => switch (status) {
+      'completed' => 0,
+      'in_progress' => 1,
+      'pending' => 2,
+      _ => 3,
+    };
+
+    result.sort((a, b) {
+      final nameComparison = a.name.toLowerCase().compareTo(
+        b.name.toLowerCase(),
+      );
+      switch (siteListControls.sort) {
+        case 'name_desc':
+          return -nameComparison;
+        case 'status_cip':
+          final statusComparison = statusOrder(a.status)
+              .compareTo(statusOrder(b.status));
+          return statusComparison == 0 ? nameComparison : statusComparison;
+        case 'status_pic':
+          final statusComparison = statusOrder(b.status)
+              .compareTo(statusOrder(a.status));
+          return statusComparison == 0 ? nameComparison : statusComparison;
+        default:
+          return nameComparison;
+      }
+    });
+    return result;
+  }
+
+  Future<void> openSiteListControls() async {
+    late List<InstallationRound> rounds;
+    try {
+      rounds = await InstallationRoundService().getRounds();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load installation rounds: $error')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final content = SiteListControlsDialog(
+      initial: siteListControls,
+      sites: sites,
+      rounds: rounds,
+      profile: widget.profile,
+    );
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final updated = await showDialog<SiteListControls>(
+      context: context,
+      builder: (dialogContext) => screenWidth < 600
+          ? Dialog.fullscreen(child: content)
+          : Dialog(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: content,
+              ),
+            ),
+    );
+    if (updated != null && mounted) {
+      setState(() => siteListControls = updated);
+    }
+  }
 
   int get totalSites => sites.length;
 
@@ -203,7 +303,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
               ListTile(
                 leading: const Icon(Icons.lock_open_outlined),
                 title: const Text('Selection Unlock Requests'),
-                subtitle: const Text('Review client requests to unlock selection'),
+                subtitle: const Text(
+                  'Review client requests to unlock selection',
+                ),
                 onTap: () {
                   Navigator.pop(dialogContext);
                   openUnlockRequests();
@@ -379,10 +481,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
     );
   }
 
-  Future<void> removeSiteManager(
-    Site site,
-    BuildContext detailsContext,
-  ) async {
+  Future<void> removeSiteManager(Site site, BuildContext detailsContext) async {
     late final Site currentSite;
     try {
       currentSite = await siteService.getSiteById(
@@ -437,14 +536,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
       setState(() {
         sites = sites
-            .map((existingSite) => existingSite.id == updatedSite.id
-                ? updatedSite
-                : existingSite)
+            .map(
+              (existingSite) => existingSite.id == updatedSite.id
+                  ? updatedSite
+                  : existingSite,
+            )
             .toList();
       });
       if (detailsContext.mounted) Navigator.pop(detailsContext);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Removed the site manager from ${updatedSite.name}.')),
+        SnackBar(
+          content: Text('Removed the site manager from ${updatedSite.name}.'),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
@@ -801,6 +904,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final filteredSites = visibleSites;
     return Scaffold(
       appBar: AppBar(
         title: const Text("WILBI Site Manager"),
@@ -876,17 +980,40 @@ class _SitesDashboardState extends State<SitesDashboard> {
               child: buildSummaryCards(),
             ),
 
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Showing ${filteredSites.length} of ${sites.length} sites',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: openSiteListControls,
+                    icon: Icon(
+                      Icons.tune,
+                      color: siteListControls.isDefault
+                          ? null
+                          : Theme.of(context).colorScheme.primary,
+                    ),
+                    label: const Text('Filter & sort'),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
-            if (sites.isEmpty)
+            if (filteredSites.isEmpty)
               const Expanded(
-                child: Center(child: Text("No installation sites found")),
+                child: Center(child: Text("No sites match these filters")),
               )
             else
               Expanded(
                 child: ListView.builder(
-                  itemCount: sites.length,
+                  itemCount: filteredSites.length,
                   itemBuilder: (context, index) {
-                    final site = sites[index];
+                    final site = filteredSites[index];
                     return SiteListTile(
                       site: site,
                       showAdminMetadata: widget.profile.isAdmin,
