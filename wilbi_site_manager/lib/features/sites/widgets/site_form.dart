@@ -17,8 +17,6 @@ class _SiteFormState extends State<SiteForm> {
   late TextEditingController latitudeController;
   late TextEditingController longitudeController;
 
-  String selectedStatus = 'pending';
-
   bool get isEditing => widget.site != null;
 
   @override
@@ -34,8 +32,6 @@ class _SiteFormState extends State<SiteForm> {
     longitudeController = TextEditingController(
       text: widget.site?.longitude.toString() ?? '',
     );
-
-    selectedStatus = widget.site?.status ?? 'pending';
   }
 
   @override
@@ -56,8 +52,20 @@ class _SiteFormState extends State<SiteForm> {
       name: nameController.text.trim(),
       latitude: double.parse(latitudeController.text.trim()),
       longitude: double.parse(longitudeController.text.trim()),
-      status: selectedStatus,
-      installationRound: widget.site?.installationRound,
+      status: widget.site?.status ?? 'pending',
+      cityName: widget.site?.cityName,
+      directions: widget.site?.directions,
+      wildberriesInternalId: widget.site?.wildberriesInternalId,
+      wildberriesExternalId: widget.site?.wildberriesExternalId,
+      siteManagerId: widget.site?.siteManagerId,
+      siteManagerName: widget.site?.siteManagerName,
+      installationRoundId: widget.site?.installationRoundId,
+      installationRoundName: widget.site?.installationRoundName,
+      installationRoundSequence: widget.site?.installationRoundSequence,
+      createdByName: widget.site?.createdByName,
+      updatedByName: widget.site?.updatedByName,
+      createdAt: widget.site?.createdAt,
+      updatedAt: widget.site?.updatedAt,
     );
 
     Navigator.pop(context, site);
@@ -147,40 +155,6 @@ class _SiteFormState extends State<SiteForm> {
 
                   return null;
                 },
-              ),
-
-              const SizedBox(height: 24),
-
-              // Instalaltion Status
-              Text(
-                'Installation Status',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-
-              RadioGroup<String>(
-                groupValue: selectedStatus,
-                onChanged: (value) {
-                  setState(() {
-                    selectedStatus = value!;
-                  });
-                },
-                child: const Column(
-                  children: [
-                    RadioListTile<String>(
-                      title: Text('Pending'),
-                      value: 'pending',
-                    ),
-                    RadioListTile<String>(
-                      title: Text('In Progress'),
-                      value: 'in_progress',
-                    ),
-                    RadioListTile<String>(
-                      title: Text('Completed'),
-                      value: 'completed',
-                    ),
-                  ],
-                ),
               ),
 
               const SizedBox(height: 24),
