@@ -1,5 +1,8 @@
 /* This module manages dashboard state and displays the UI */
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
@@ -20,6 +23,14 @@ import 'package:wilbi_site_manager/features/users/widgets/user_form.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_management_dialog.dart';
 import 'package:wilbi_site_manager/models/new_user.dart';
 
+enum _DashboardMenuAction {
+  adminSettings,
+  installationSelection,
+  resetPassword,
+  refresh,
+  logout,
+}
+
 class SitesDashboard extends StatefulWidget {
   final UserProfile profile;
   const SitesDashboard({super.key, required this.profile});
@@ -33,6 +44,119 @@ class _SitesDashboardState extends State<SitesDashboard> {
   final UserService userService = UserService();
   bool get canEditSites => widget.profile.isAdmin;
 
+  String get firstName =>
+      widget.profile.fullName.trim().split(RegExp(r'\s+')).first;
+
+  void handleDashboardMenuAction(_DashboardMenuAction action) {
+    switch (action) {
+      case _DashboardMenuAction.adminSettings:
+        showAdminSettings();
+      case _DashboardMenuAction.installationSelection:
+        openInstallationSelection();
+      case _DashboardMenuAction.resetPassword:
+        sendOwnPasswordReset();
+      case _DashboardMenuAction.refresh:
+        loadSites();
+      case _DashboardMenuAction.logout:
+        logout();
+    }
+  }
+
+  Widget buildProfileMenu({required bool compact}) {
+    final actions = <PopupMenuEntry<_DashboardMenuAction>>[];
+    if (compact) {
+      actions.add(
+        const PopupMenuItem(
+          value: _DashboardMenuAction.refresh,
+          child: ListTile(
+            leading: Icon(Icons.refresh),
+            title: Text('Refresh'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      );
+    }
+    if (widget.profile.isAdmin) {
+      actions.add(
+        const PopupMenuItem(
+          value: _DashboardMenuAction.adminSettings,
+          child: ListTile(
+            leading: Icon(Icons.settings_outlined),
+            title: Text('Admin Settings'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      );
+    } else if (widget.profile.role == 'client') {
+      actions.add(
+        const PopupMenuItem(
+          value: _DashboardMenuAction.installationSelection,
+          child: ListTile(
+            leading: Icon(Icons.playlist_add_check_circle_outlined),
+            title: Text('Installation Round Selection'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      );
+    }
+    actions.add(
+      const PopupMenuItem(
+        value: _DashboardMenuAction.resetPassword,
+        child: ListTile(
+          leading: Icon(Icons.lock_reset_outlined),
+          title: Text('Reset Own Password'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    );
+    if (compact) {
+      actions
+        ..add(const PopupMenuDivider())
+        ..add(
+          const PopupMenuItem(
+            value: _DashboardMenuAction.logout,
+            child: ListTile(
+              leading: Icon(Icons.logout),
+              title: Text('Log Out'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        );
+    }
+
+    final initial = firstName.isEmpty ? '?' : firstName[0].toUpperCase();
+    return PopupMenuButton<_DashboardMenuAction>(
+      tooltip: 'Account menu',
+      onSelected: handleDashboardMenuAction,
+      itemBuilder: (context) => actions,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 8,
+          vertical: compact ? 8 : 0,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 16,
+              child: Text(initial, style: const TextStyle(fontSize: 14)),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: compact ? 78 : 120),
+              child: Text(
+                firstName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +168,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
   bool isRefreshing = false;
   String? errorMessage;
   int requestVersion = 0;
+  int selectionStatusRequest = 0;
+  String? selectionStatus;
   SiteListControls siteListControls = const SiteListControls();
 
   List<Site> get visibleSites {
@@ -160,6 +286,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
   int get completedSites =>
       sites.where((site) => site.status == 'completed').length;
 
+  Future<void> loadSelectionStatus() async {
+    final currentRequest = ++selectionStatusRequest;
+    try {
+      final status = await InstallationRoundService().getSelectionStatus();
+      if (!mounted || currentRequest != selectionStatusRequest) return;
+      setState(() => selectionStatus = status);
+    } catch (_) {
+      if (!mounted || currentRequest != selectionStatusRequest) return;
+      setState(() => selectionStatus = null);
+    }
+  }
+
   Widget buildSummaryCards() {
     final summaries = [
       {
@@ -173,6 +311,21 @@ class _SitesDashboardState extends State<SitesDashboard> {
         'value': selectedSites,
         'color': Colors.teal,
         'icon': Icons.add_location_alt_rounded,
+        'trailing': selectionStatus == 'confirmed'
+            ? const Tooltip(
+                message: 'Installation priority selection is locked',
+                child: Icon(Icons.lock_rounded, color: Colors.red, size: 20),
+              )
+            : selectionStatus == 'draft'
+            ? const Tooltip(
+                message: 'Installation priority selection is unlocked',
+                child: Icon(
+                  Icons.lock_open_rounded,
+                  color: Colors.green,
+                  size: 20,
+                ),
+              )
+            : null,
       },
       {
         'title': 'Non-Selected Sites',
@@ -223,6 +376,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 value: summary['value'] as int,
                 color: summary['color'] as Color,
                 icon: summary['icon'] as IconData,
+                compact: constraints.maxWidth <= 750,
+                trailing: summary['trailing'] as Widget?,
               ),
             );
           }).toList(),
@@ -263,6 +418,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          scrollable: true,
           title: const Text('Admin Settings'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -274,6 +430,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 onTap: () {
                   Navigator.pop(dialogContext);
                   openUserForm();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_location_alt_outlined),
+                title: const Text('Add Site'),
+                subtitle: const Text('Create an installation site'),
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  openSiteForm();
                 },
               ),
               ListTile(
@@ -777,6 +942,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
   }
 
   Future<void> loadSites() async {
+    unawaited(loadSelectionStatus());
     final currentRequest = ++requestVersion;
 
     if (!mounted) return;
@@ -902,45 +1068,65 @@ class _SitesDashboardState extends State<SitesDashboard> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> sendOwnPasswordReset() async {
+    final email = Supabase.instance.client.auth.currentUser?.email;
+    if (email == null || email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not find the signed-in email.')),
+      );
+      return;
+    }
+
+    try {
+      if (kIsWeb) {
+        await Supabase.instance.client.auth.resetPasswordForEmail(
+          email,
+          redirectTo: Uri.base.origin,
+        );
+      } else {
+        await Supabase.instance.client.auth.resetPasswordForEmail(email);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password reset link sent. Check your email.'),
+        ),
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not send password reset link: ${error.message}'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not send password reset link.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final filteredSites = visibleSites;
     return Scaffold(
       appBar: AppBar(
-        title: const Text("WILBI Site Manager"),
+        title: const Text('WILBI RP Sites'),
         actions: [
-          if (widget.profile.isAdmin)
+          buildProfileMenu(compact: MediaQuery.sizeOf(context).width < 600),
+          if (MediaQuery.sizeOf(context).width >= 600) ...[
             IconButton(
-              onPressed: showAdminSettings,
-              icon: const Icon(Icons.settings),
-              tooltip: 'Admin Settings',
+              onPressed: loadSites,
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
             ),
-          if (widget.profile.isAdmin)
             IconButton(
-              onPressed: () => openSiteForm(),
-              icon: const Icon(Icons.add_location_alt_outlined),
-              tooltip: 'Add A New Site',
+              onPressed: logout,
+              icon: const Icon(Icons.logout),
+              tooltip: 'Log Out',
             ),
-          if (widget.profile.role == 'client')
-            IconButton(
-              onPressed: openInstallationSelection,
-              icon: const Icon(Icons.playlist_add_check_circle_outlined),
-              tooltip: 'Select Installation Rounds',
-            ),
-          IconButton(
-            onPressed: () {
-              loadSites();
-            },
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-          ),
-          IconButton(
-            onPressed: () {
-              logout();
-            },
-            icon: const Icon(Icons.logout),
-            tooltip: 'Log Out',
-          ),
+          ],
         ],
       ),
       body: Column(
