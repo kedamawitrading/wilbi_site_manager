@@ -14,22 +14,22 @@ class SiteStatusBadge extends StatelessWidget {
     final String label;
 
     switch (normalizedStatus) {
-      case 'pending':
-        color = Colors.orange;
-        icon = Icons.pending_actions;
-        label = 'Pending';
-        break;
-
       case 'completed':
         color = Colors.green;
-        icon = Icons.check_circle_outline;
+        icon = Icons.check_circle_rounded;
         label = 'Completed';
         break;
 
-      case 'unassigned':
-        color = Colors.red;
-        icon = Icons.location_off_rounded;
-        label = 'Unassigned';
+      case 'in_progress':
+        color = Colors.blue;
+        icon = Icons.handyman_rounded;
+        label = 'In Progress';
+        break;
+
+      case 'pending':
+        color = Colors.orange;
+        icon = Icons.pending_actions_rounded;
+        label = 'Pending';
         break;
 
       default:
