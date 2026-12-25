@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class InstallationRoundsDialog extends StatefulWidget {
   final InstallationRoundService roundService;
@@ -33,7 +35,7 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
     loadConfiguration();
   }
 
-  Future<void> loadConfiguration() async {
+  Future<void> loadConfiguration({bool showRetrySuccess = false}) async {
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -51,6 +53,13 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
         assignedSiteCounts = loadedCounts;
         isLoading = false;
       });
+      if (showRetrySuccess) {
+        AppFeedback.show(
+          context,
+          'Installation rounds loaded successfully.',
+          type: AppFeedbackType.success,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -94,8 +103,10 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       await loadConfiguration();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not create round: $error')),
+      AppFeedback.show(
+        context,
+        'Could not create round: $error',
+        type: AppFeedbackType.error,
       );
     }
   }
@@ -132,8 +143,10 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       await loadConfiguration();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update round: $error')),
+      AppFeedback.show(
+        context,
+        'Could not update round: $error',
+        type: AppFeedbackType.error,
       );
     }
   }
@@ -163,8 +176,10 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       await loadConfiguration();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not deactivate round: $error')),
+      AppFeedback.show(
+        context,
+        'Could not deactivate round: $error',
+        type: AppFeedbackType.error,
       );
     }
   }
@@ -203,15 +218,13 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
             else if (errorMessage != null)
               Padding(
                 padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(errorMessage!),
-                    TextButton(
-                      onPressed: loadConfiguration,
-                      child: const Text('Retry'),
-                    ),
-                  ],
+                child: AppAlert(
+                  message: errorMessage!,
+                  action: TextButton(
+                    onPressed: () =>
+                        loadConfiguration(showRetrySuccess: true),
+                    child: const Text('Retry'),
+                  ),
                 ),
               )
             else

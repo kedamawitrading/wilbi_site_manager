@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wilbi_site_manager/models/site.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
 
 class OpenSiteMapButton extends StatelessWidget {
   final Site site;
@@ -28,8 +29,10 @@ class OpenSiteMapButton extends StatelessWidget {
       opened = false;
     }
     if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open Google Maps.')),
+      AppFeedback.show(
+        context,
+        'Could not open Google Maps.',
+        type: AppFeedbackType.error,
       );
     }
   }

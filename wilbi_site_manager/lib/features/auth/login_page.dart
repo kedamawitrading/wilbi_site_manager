@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -15,6 +17,7 @@ class _LoginPageState extends State<LoginPage> {
 
   bool isLoading = false;
   bool obscurePassword = true;
+  bool isRecoveryNotice = false;
   String? errorMessage;
 
   @override
@@ -30,6 +33,7 @@ class _LoginPageState extends State<LoginPage> {
     setState(() {
       isLoading = true;
       errorMessage = null;
+      isRecoveryNotice = false;
     });
 
     try {
@@ -66,6 +70,7 @@ class _LoginPageState extends State<LoginPage> {
     if (email.isEmpty) {
       setState(() {
         errorMessage = 'Enter your email address first.';
+        isRecoveryNotice = false;
       });
       return;
     }
@@ -73,18 +78,24 @@ class _LoginPageState extends State<LoginPage> {
     setState(() {
       isLoading = true;
       errorMessage = null;
+      isRecoveryNotice = false;
     });
 
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        email,
-        redirectTo: 'http://localhost:62446',
-      );
+      if (kIsWeb) {
+        await Supabase.instance.client.auth.resetPasswordForEmail(
+          email,
+          redirectTo: Uri.base.origin,
+        );
+      } else {
+        await Supabase.instance.client.auth.resetPasswordForEmail(email);
+      }
 
       if (!mounted) return;
 
       setState(() {
         errorMessage = 'If an account exists for this email, a password reset link will been sent. Please check your inbox or spam folder.';
+        isRecoveryNotice = true;
       });
     } on AuthException catch (error) {
       if (!mounted) return;
@@ -195,11 +206,11 @@ class _LoginPageState extends State<LoginPage> {
 
                   if (errorMessage != null) ...[
                     const SizedBox(height: 16),
-                    Text(
-                      errorMessage!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                    AppAlert(
+                      message: errorMessage!,
+                      type: isRecoveryNotice
+                          ? AppAlertType.info
+                          : AppAlertType.error,
                       textAlign: TextAlign.center,
                     ),
                   ],

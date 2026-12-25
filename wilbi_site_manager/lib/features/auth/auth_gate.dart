@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/auth/login_page.dart';
 import 'package:wilbi_site_manager/features/auth/recovery_password_page.dart';
 import 'package:wilbi_site_manager/features/sites/sites_dashboard.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/features/auth/set_password_page.dart';
 
@@ -162,7 +163,7 @@ class _AuthGateState extends State<AuthGate> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(errorMessage!, textAlign: TextAlign.center),
+                AppAlert(message: errorMessage!, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () async {

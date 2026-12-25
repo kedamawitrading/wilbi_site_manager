@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SetPasswordPage extends StatefulWidget {
@@ -154,11 +155,8 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
 
                 if (errorMessage != null) ...[
                   const SizedBox(height: 16),
-                  Text(
-                    errorMessage!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                  AppAlert(
+                    message: errorMessage!,
                     textAlign: TextAlign.center,
                   ),
                 ],

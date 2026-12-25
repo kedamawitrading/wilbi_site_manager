@@ -18,6 +18,8 @@ import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
 import 'package:wilbi_site_manager/services/user_service.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:wilbi_site_manager/ui/widgets/site_summary_card_widget.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_form.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_management_dialog.dart';
@@ -239,8 +241,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
       rounds = await InstallationRoundService().getRounds();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load installation rounds: $error')),
+        AppFeedback.show(
+          context,
+          'Could not load installation rounds: $error',
+          type: AppFeedbackType.error,
         );
       }
       return;
@@ -609,15 +613,19 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('User invited successfully.')),
+      AppFeedback.show(
+        context,
+        'User invited successfully.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
+      AppFeedback.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to create user: $error')));
+        'Failed to create user: $error',
+        type: AppFeedbackType.error,
+      );
 
       debugPrint('User provisioning failed: $error');
     }
@@ -683,16 +691,20 @@ class _SitesDashboardState extends State<SitesDashboard> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not refresh site assignment: $error')),
+      AppFeedback.show(
+        context,
+        'Could not refresh site assignment: $error',
+        type: AppFeedbackType.error,
       );
       return;
     }
 
     if (!mounted) return;
     if (currentSite.siteManagerId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This site has no assigned manager.')),
+      AppFeedback.show(
+        context,
+        'This site has no assigned manager.',
+        type: AppFeedbackType.info,
       );
       return;
     }
@@ -737,15 +749,17 @@ class _SitesDashboardState extends State<SitesDashboard> {
             .toList();
       });
       if (detailsContext.mounted) Navigator.pop(detailsContext);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Removed the site manager from ${updatedSite.name}.'),
-        ),
+      AppFeedback.show(
+        context,
+        'Removed the site manager from ${updatedSite.name}.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not remove site manager: $error')),
+      AppFeedback.show(
+        context,
+        'Could not remove site manager: $error',
+        type: AppFeedbackType.error,
       );
     }
   }
@@ -760,16 +774,20 @@ class _SitesDashboardState extends State<SitesDashboard> {
           .toList();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load site managers: $error')),
+      AppFeedback.show(
+        context,
+        'Could not load site managers: $error',
+        type: AppFeedbackType.error,
       );
       return;
     }
 
     if (!mounted) return;
     if (managers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('There are no active site managers.')),
+      AppFeedback.show(
+        context,
+        'There are no active site managers.',
+        type: AppFeedbackType.warning,
       );
       return;
     }
@@ -827,8 +845,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not refresh site assignment: $error')),
+      AppFeedback.show(
+        context,
+        'Could not refresh site assignment: $error',
+        type: AppFeedbackType.error,
       );
       return;
     }
@@ -882,17 +902,17 @@ class _SitesDashboardState extends State<SitesDashboard> {
       });
       if (detailsContext.mounted) Navigator.pop(detailsContext);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Assigned ${updatedSite.siteManagerName ?? 'site manager'} to ${updatedSite.name}.',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        'Assigned ${updatedSite.siteManagerName ?? 'site manager'} to ${updatedSite.name}.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not assign site manager: $error')),
+      AppFeedback.show(
+        context,
+        'Could not assign site manager: $error',
+        type: AppFeedbackType.error,
       );
     }
   }
@@ -906,8 +926,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not check site before deletion: $error')),
+      AppFeedback.show(
+        context,
+        'Could not check site before deletion: $error',
+        type: AppFeedbackType.error,
       );
       return;
     }
@@ -916,12 +938,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
     if (currentSite.installationRoundId != null ||
         currentSite.status != 'pending') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Only unselected sites with no installation progress can be deleted.',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        'Only unselected sites with no installation progress can be deleted.',
+        type: AppFeedbackType.warning,
       );
       return;
     }
@@ -957,19 +977,23 @@ class _SitesDashboardState extends State<SitesDashboard> {
       });
       if (detailsContext.mounted) Navigator.pop(detailsContext);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Site deleted successfully.')),
+      AppFeedback.show(
+        context,
+        'Site deleted successfully.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
+      AppFeedback.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('Could not delete site: $error')));
+        'Could not delete site: $error',
+        type: AppFeedbackType.error,
+      );
     }
   }
 
-  Future<void> loadSites() async {
+  Future<void> loadSites({bool showRetrySuccess = false}) async {
     unawaited(loadSelectionStatus());
     final currentRequest = ++requestVersion;
 
@@ -998,6 +1022,13 @@ class _SitesDashboardState extends State<SitesDashboard> {
         hasLoadedOnce = true;
         errorMessage = null;
       });
+      if (showRetrySuccess) {
+        AppFeedback.show(
+          context,
+          'Sites refreshed successfully.',
+          type: AppFeedbackType.success,
+        );
+      }
     } catch (error) {
       if (!mounted || currentRequest != requestVersion) return;
 
@@ -1071,20 +1102,20 @@ class _SitesDashboardState extends State<SitesDashboard> {
         }
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            site == null
-                ? 'Site Created Successfully'
-                : 'Site Updated Successfully',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        site == null
+            ? 'Site created successfully.'
+            : 'Site updated successfully.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save Site Data: $error')),
+      AppFeedback.show(
+        context,
+        'Failed to save site data: $error',
+        type: AppFeedbackType.error,
       );
 
       debugPrint('Failed to save site data: $error');
@@ -1099,8 +1130,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
   Future<void> sendOwnPasswordReset() async {
     final email = Supabase.instance.client.auth.currentUser?.email;
     if (email == null || email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not find the signed-in email.')),
+      AppFeedback.show(
+        context,
+        'Could not find the signed-in email.',
+        type: AppFeedbackType.warning,
       );
       return;
     }
@@ -1115,22 +1148,24 @@ class _SitesDashboardState extends State<SitesDashboard> {
         await Supabase.instance.client.auth.resetPasswordForEmail(email);
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset link sent. Check your email.'),
-        ),
+      AppFeedback.show(
+        context,
+        'Password reset link sent. Check your email.',
+        type: AppFeedbackType.success,
       );
     } on AuthException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not send password reset link: ${error.message}'),
-        ),
+      AppFeedback.show(
+        context,
+        'Could not send password reset link: ${error.message}',
+        type: AppFeedbackType.error,
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not send password reset link.')),
+      AppFeedback.show(
+        context,
+        'Could not send password reset link.',
+        type: AppFeedbackType.error,
       );
     }
   }
@@ -1167,10 +1202,14 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text("Failed to initially load sites"),
-                    ElevatedButton(
-                      onPressed: loadSites,
-                      child: const Text("Retry"),
+                    const AppAlert(
+                      message: 'Failed to initially load sites.',
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () => loadSites(showRetrySuccess: true),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
                     ),
                   ],
                 ),
@@ -1181,13 +1220,17 @@ class _SitesDashboardState extends State<SitesDashboard> {
           else ...[
             if (isRefreshing) const LinearProgressIndicator(),
             if (errorMessage != null)
-              MaterialBanner(
-                content: const Text(
-                  "Could not refresh sites data. Showing previously loaded data. ",
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: AppAlert(
+                  message:
+                      'Could not refresh site data. Showing previously loaded data.',
+                  action: TextButton.icon(
+                    onPressed: () => loadSites(showRetrySuccess: true),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
                 ),
-                actions: [
-                  TextButton(onPressed: loadSites, child: const Text("Retry")),
-                ],
               ),
             buildDashboardHeader(compact: isShortViewport),
 

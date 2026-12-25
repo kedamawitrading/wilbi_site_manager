@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site_checklist.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class SiteChecklistPanel extends StatefulWidget {
   final String siteId;
@@ -33,7 +35,7 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
     loadChecklist();
   }
 
-  Future<void> loadChecklist() async {
+  Future<void> loadChecklist({bool showRetrySuccess = false}) async {
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -48,6 +50,13 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         savedChecklist = result;
         isLoading = false;
       });
+      if (showRetrySuccess) {
+        AppFeedback.show(
+          context,
+          'Checklist loaded successfully.',
+          type: AppFeedbackType.success,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
 
@@ -81,8 +90,10 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         isSaving = false;
       });
       widget.onSaved?.call(status);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Checklist saved.')),
+      AppFeedback.show(
+        context,
+        'Checklist saved.',
+        type: AppFeedbackType.success,
       );
     } catch (_) {
       if (!mounted) return;
@@ -133,12 +144,12 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         if (isLoading)
           const Center(child: CircularProgressIndicator())
         else if (errorMessage != null && checklist == null)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(errorMessage!),
-              TextButton(onPressed: loadChecklist, child: const Text('Retry')),
-            ],
+          AppAlert(
+            message: errorMessage!,
+            action: TextButton(
+              onPressed: () => loadChecklist(showRetrySuccess: true),
+              child: const Text('Retry'),
+            ),
           )
         else if (checklist != null) ...[
           Row(
@@ -178,10 +189,7 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
           if (errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                errorMessage!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              child: AppAlert(message: errorMessage!),
             ),
           checklistItem(
             title: 'Old wayfinding sign dismantled',
