@@ -39,13 +39,19 @@ class SelectionPolicyNotice extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Only the client can change selections while they are in '
-                  'draft. Confirmation locks them for all users. The supplier '
-                  'and system administrators cannot edit the selection. The '
-                  'client must request an unlock; an administrator may approve '
-                  'or reject it. Neither decision gives the supplier or '
-                  'administrator editing access. Approval only reopens editing '
-                  'for the client.',
+                  compact
+                      ? 'Only the client can edit a draft. Confirmation locks '
+                            'the selection. The supplier and administrators '
+                            'cannot edit it. An approved client unlock request '
+                            'reopens editing only for the client.'
+                      : 'Only the client can change selections while they are '
+                            'in draft. Confirmation locks them for all users. '
+                            'The supplier and system administrators cannot edit '
+                            'the selection. The client must request an unlock; '
+                            'an administrator may approve or reject it. Neither '
+                            'decision gives the supplier or administrator '
+                            'editing access. Approval only reopens editing for '
+                            'the client.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colors.onPrimaryContainer,
                     height: 1.35,

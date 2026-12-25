@@ -355,6 +355,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final isShortViewport = MediaQuery.sizeOf(context).height < 520;
         final columns = constraints.maxWidth <= 750
             ? 2
             : constraints.maxWidth <= 1300
@@ -376,16 +377,16 @@ class _SitesDashboardState extends State<SitesDashboard> {
           );
         }
 
-        if (constraints.maxWidth <= 750) {
+        if (constraints.maxWidth <= 750 || isShortViewport) {
           return SizedBox(
-            height: 82,
+            height: isShortViewport ? 94 : 82,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: summaries.length,
               separatorBuilder: (context, index) =>
                   const SizedBox(width: spacing),
               itemBuilder: (context, index) => SizedBox(
-                width: 178,
+                width: isShortViewport ? 160 : 178,
                 child: buildCard(summaries[index], compact: true),
               ),
             ),
@@ -408,9 +409,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
     );
   }
 
-  Widget buildDashboardHeader() {
+  Widget buildDashboardHeader({required bool compact}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      padding: EdgeInsets.fromLTRB(16, compact ? 4 : 20, 16, compact ? 2 : 12),
       child: Row(
         children: [
           Expanded(
@@ -419,14 +420,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
               children: [
                 Text(
                   'Installation Overview',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  style: compact
+                      ? Theme.of(context).textTheme.titleMedium
+                      : Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Track site progress and installation status.',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: Colors.grey),
-                ),
+                if (!compact) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Track site progress and installation status.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: Colors.grey),
+                  ),
+                ],
               ],
             ),
           ),
@@ -532,21 +537,21 @@ class _SitesDashboardState extends State<SitesDashboard> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) {
-        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final screenSize = MediaQuery.sizeOf(dialogContext);
         final content = InstallationSelectionDialog(
           roundService: InstallationRoundService(),
           siteService: siteService,
         );
-        if (screenWidth < 600) {
+        if (screenSize.width < 600 || screenSize.height < 520) {
           return Dialog.fullscreen(child: SizedBox.expand(child: content));
         }
         return Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SizedBox(
-              height: MediaQuery.of(dialogContext).size.height * 0.82,
-              child: content,
-            ),
+          child: SizedBox(
+            width: screenSize.width - 64 < 1120
+                ? screenSize.width - 64
+                : 1120,
+            height: screenSize.height * 0.88,
+            child: content,
           ),
         );
       },
@@ -1133,8 +1138,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
   @override
   Widget build(BuildContext context) {
     final filteredSites = visibleSites;
+    final isShortViewport = MediaQuery.sizeOf(context).height < 520;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: isShortViewport ? 48 : null,
         title: const Text('WILBI RP Sites'),
         actions: [
           buildProfileMenu(compact: MediaQuery.sizeOf(context).width < 600),
@@ -1182,7 +1189,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   TextButton(onPressed: loadSites, child: const Text("Retry")),
                 ],
               ),
-            buildDashboardHeader(),
+            buildDashboardHeader(compact: isShortViewport),
 
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1190,7 +1197,12 @@ class _SitesDashboardState extends State<SitesDashboard> {
             ),
 
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                isShortViewport ? 4 : 12,
+                16,
+                0,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -1201,6 +1213,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   ),
                   TextButton.icon(
                     onPressed: openSiteListControls,
+                    style: isShortViewport
+                        ? TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          )
+                        : null,
                     icon: Icon(
                       Icons.tune,
                       color: siteListControls.isDefault
@@ -1212,7 +1229,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: isShortViewport ? 4 : 16),
             if (filteredSites.isEmpty)
               const Expanded(
                 child: Center(child: Text("No sites match these filters")),
