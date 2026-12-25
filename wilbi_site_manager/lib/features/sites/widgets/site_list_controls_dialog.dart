@@ -28,7 +28,54 @@ class SiteListControls {
       assignment == _allValue &&
       managerId == _allValue &&
       sort == 'name_asc';
+
+  bool hasSameValuesAs(SiteListControls other) =>
+      status == other.status &&
+      round == other.round &&
+      assignment == other.assignment &&
+      managerId == other.managerId &&
+      sort == other.sort;
+
+  SiteListControls normalizedFor({
+    required List<Site> sites,
+    required List<InstallationRound> rounds,
+    required UserProfile profile,
+  }) {
+    final roundIds = {
+      _allValue,
+      _unassignedValue,
+      ...rounds.map((round) => round.id),
+    };
+    final managerIds = {
+      _allValue,
+      ...sites.map((site) => site.siteManagerId).whereType<String>(),
+    };
+    final assignmentValues = {
+      _allValue,
+      if (profile.isAdmin || profile.role == 'site_manager') _assignedValue,
+      if (profile.isAdmin) _unassignedValue,
+    };
+
+    return SiteListControls(
+      status: _validOrDefault(
+        status,
+        const {_allValue, 'completed', 'in_progress', 'pending'},
+        _allValue,
+      ),
+      round: _validOrDefault(round, roundIds, _allValue),
+      assignment: _validOrDefault(assignment, assignmentValues, _allValue),
+      managerId: _validOrDefault(managerId, managerIds, _allValue),
+      sort: _validOrDefault(
+        sort,
+        const {'name_asc', 'name_desc', 'status_cip', 'status_pic'},
+        'name_asc',
+      ),
+    );
+  }
 }
+
+String _validOrDefault(String value, Set<String> validValues, String fallback) =>
+    validValues.contains(value) ? value : fallback;
 
 class SiteListControlsDialog extends StatefulWidget {
   final SiteListControls initial;
@@ -50,11 +97,26 @@ class SiteListControlsDialog extends StatefulWidget {
 }
 
 class _SiteListControlsDialogState extends State<SiteListControlsDialog> {
-  late String status = widget.initial.status;
-  late String round = widget.initial.round;
-  late String assignment = widget.initial.assignment;
-  late String managerId = widget.initial.managerId;
-  late String sort = widget.initial.sort;
+  late String status;
+  late String round;
+  late String assignment;
+  late String managerId;
+  late String sort;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial.normalizedFor(
+      sites: widget.sites,
+      rounds: widget.rounds,
+      profile: widget.profile,
+    );
+    status = initial.status;
+    round = initial.round;
+    assignment = initial.assignment;
+    managerId = initial.managerId;
+    sort = initial.sort;
+  }
 
   List<Site> get managers {
     final byId = <String, Site>{};

@@ -11,7 +11,14 @@ import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/features/auth/set_password_page.dart';
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
+
+  const AuthGate({
+    super.key,
+    required this.themeMode,
+    required this.onThemeModeChanged,
+  });
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -153,7 +160,11 @@ class _AuthGateState extends State<AuthGate> {
         );
       }
 
-      return SitesDashboard(profile: profile!);
+      return SitesDashboard(
+        profile: profile!,
+        themeMode: widget.themeMode,
+        onThemeModeChanged: widget.onThemeModeChanged,
+      );
     }
     if (errorMessage != null) {
       return Scaffold(
