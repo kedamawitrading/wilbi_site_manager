@@ -109,6 +109,7 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
           title: 'Edit ${round.name}',
           initialName: round.name,
           initialTargetSites: round.targetSites,
+          minimumTargetSites: assignedSiteCounts[round.id] ?? 0,
           submitLabel: 'Save Changes',
         );
         if (screenWidth < 600) return Dialog.fullscreen(child: content);
@@ -288,12 +289,15 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
                             ),
                     ),
                     if (!isLocked && activeRounds.length < 3)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: createRound,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add Round'),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.icon(
+                            onPressed: createRound,
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add Round'),
+                          ),
                         ),
                       ),
                   ],
@@ -316,12 +320,14 @@ class _RoundFormDialog extends StatefulWidget {
   final String title;
   final String initialName;
   final int initialTargetSites;
+  final int minimumTargetSites;
   final String submitLabel;
 
   const _RoundFormDialog({
     required this.title,
     required this.initialName,
     this.initialTargetSites = 0,
+    this.minimumTargetSites = 0,
     required this.submitLabel,
   });
 
@@ -395,14 +401,20 @@ class _RoundFormDialogState extends State<_RoundFormDialog> {
                 TextFormField(
                   initialValue: widget.initialTargetSites.toString(),
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Maximum Sites',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
+                    helperText: widget.minimumTargetSites == 0
+                        ? null
+                        : 'At least ${widget.minimumTargetSites} sites are currently assigned.',
                   ),
                   validator: (value) {
                     final count = int.tryParse(value ?? '');
                     if (count == null || count < 0) {
                       return 'Enter a whole number of 0 or more.';
+                    }
+                    if (count < widget.minimumTargetSites) {
+                      return 'Capacity cannot be lower than the current assigned site count.';
                     }
                     return null;
                   },

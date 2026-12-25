@@ -365,22 +365,44 @@ class _SitesDashboardState extends State<SitesDashboard> {
         final cardWidth =
             (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
+        Widget buildCard(Map<String, Object?> summary, {required bool compact}) {
+          return SiteSummaryCard(
+            title: summary['title'] as String,
+            value: summary['value'] as int,
+            color: summary['color'] as Color,
+            icon: summary['icon'] as IconData,
+            compact: compact,
+            trailing: summary['trailing'] as Widget?,
+          );
+        }
+
+        if (constraints.maxWidth <= 750) {
+          return SizedBox(
+            height: 82,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: summaries.length,
+              separatorBuilder: (context, index) =>
+                  const SizedBox(width: spacing),
+              itemBuilder: (context, index) => SizedBox(
+                width: 178,
+                child: buildCard(summaries[index], compact: true),
+              ),
+            ),
+          );
+        }
+
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
-          children: summaries.map((summary) {
-            return SizedBox(
-              width: cardWidth,
-              child: SiteSummaryCard(
-                title: summary['title'] as String,
-                value: summary['value'] as int,
-                color: summary['color'] as Color,
-                icon: summary['icon'] as IconData,
-                compact: constraints.maxWidth <= 750,
-                trailing: summary['trailing'] as Widget?,
-              ),
-            );
-          }).toList(),
+          children: summaries
+              .map(
+                (summary) => SizedBox(
+                  width: cardWidth,
+                  child: buildCard(summary, compact: false),
+                ),
+              )
+              .toList(),
         );
       },
     );
@@ -452,6 +474,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                     builder: (_) => UserManagementDialog(
                       currentProfile: widget.profile,
                       userService: userService,
+                      siteService: siteService,
                     ),
                   );
                 },
