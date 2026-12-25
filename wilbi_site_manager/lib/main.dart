@@ -61,23 +61,64 @@ class _WilbiAppState extends State<WilbiApp> {
     await preferences.setString(_themeModePreferenceKey, value.name);
   }
 
+  ThemeData buildTheme(Brightness brightness) {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: Colors.deepPurple,
+      brightness: brightness,
+    );
+    const cardRadius = BorderRadius.all(Radius.circular(16));
+    const dialogRadius = BorderRadius.all(Radius.circular(20));
+    const inputRadius = BorderRadius.all(Radius.circular(12));
+
+    return ThemeData(
+      colorScheme: colorScheme,
+      useMaterial3: true,
+      cardTheme: CardThemeData(
+        color: colorScheme.surfaceContainerLow,
+        elevation: 1,
+        shape: const RoundedRectangleBorder(borderRadius: cardRadius),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        elevation: 6,
+        shape: const RoundedRectangleBorder(borderRadius: dialogRadius),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: colorScheme.surfaceContainerLowest,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        border: const OutlineInputBorder(borderRadius: inputRadius),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: inputRadius,
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: inputRadius,
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colorScheme.surfaceContainerHigh,
+        elevation: 4,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
+        menuPadding: const EdgeInsets.symmetric(vertical: 6),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ToastificationWrapper(
       child: MaterialApp(
         title: 'WILBI Site Manager',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.deepPurple,
-            brightness: Brightness.dark,
-          ),
-          useMaterial3: true,
-        ),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
         themeMode: themeMode,
         home: AuthGate(
           themeMode: themeMode,

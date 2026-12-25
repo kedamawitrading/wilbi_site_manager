@@ -156,8 +156,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
       borderRadius: BorderRadius.circular(14),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 8,
-          vertical: compact ? 8 : 0,
+          horizontal: compact ? 12 : 10,
+          vertical: compact ? 10 : 8,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
