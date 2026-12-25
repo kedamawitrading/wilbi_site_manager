@@ -28,6 +28,7 @@ import 'package:wilbi_site_manager/models/new_user.dart';
 enum _DashboardMenuAction {
   adminSettings,
   installationSelection,
+  appearance,
   resetPassword,
   refresh,
   logout,
@@ -35,7 +36,15 @@ enum _DashboardMenuAction {
 
 class SitesDashboard extends StatefulWidget {
   final UserProfile profile;
-  const SitesDashboard({super.key, required this.profile});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
+
+  const SitesDashboard({
+    super.key,
+    required this.profile,
+    required this.themeMode,
+    required this.onThemeModeChanged,
+  });
 
   @override
   State<SitesDashboard> createState() => _SitesDashboardState();
@@ -55,6 +64,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
         showAdminSettings();
       case _DashboardMenuAction.installationSelection:
         openInstallationSelection();
+      case _DashboardMenuAction.appearance:
+        openAppearanceDialog();
       case _DashboardMenuAction.resetPassword:
         sendOwnPasswordReset();
       case _DashboardMenuAction.refresh:
@@ -101,6 +112,16 @@ class _SitesDashboardState extends State<SitesDashboard> {
         ),
       );
     }
+    actions.add(
+      const PopupMenuItem(
+        value: _DashboardMenuAction.appearance,
+        child: ListTile(
+          leading: Icon(Icons.palette_outlined),
+          title: Text('Appearance'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    );
     actions.add(
       const PopupMenuItem(
         value: _DashboardMenuAction.resetPassword,
@@ -156,6 +177,62 @@ class _SitesDashboardState extends State<SitesDashboard> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> openAppearanceDialog() async {
+    final selectedThemeMode = await showDialog<ThemeMode>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Appearance'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _appearanceOption(
+              dialogContext,
+              mode: ThemeMode.system,
+              title: 'System',
+              subtitle: 'Follow device appearance',
+              icon: Icons.settings_brightness_outlined,
+            ),
+            _appearanceOption(
+              dialogContext,
+              mode: ThemeMode.light,
+              title: 'Light',
+              icon: Icons.light_mode_outlined,
+            ),
+            _appearanceOption(
+              dialogContext,
+              mode: ThemeMode.dark,
+              title: 'Dark',
+              icon: Icons.dark_mode_outlined,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (selectedThemeMode != null && mounted) {
+      widget.onThemeModeChanged(selectedThemeMode);
+    }
+  }
+
+  Widget _appearanceOption(
+    BuildContext dialogContext, {
+    required ThemeMode mode,
+    required String title,
+    required IconData icon,
+    String? subtitle,
+  }) {
+    final isSelected = widget.themeMode == mode;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      trailing: isSelected ? const Icon(Icons.check) : null,
+      selected: isSelected,
+      onTap: () => Navigator.pop(dialogContext, mode),
     );
   }
 
