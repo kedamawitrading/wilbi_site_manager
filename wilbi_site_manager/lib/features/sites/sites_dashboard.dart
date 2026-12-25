@@ -328,8 +328,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
       return;
     }
     if (!mounted) return;
+
+    final normalizedControls = siteListControls.normalizedFor(
+      sites: sites,
+      rounds: rounds,
+      profile: widget.profile,
+    );
+    if (!siteListControls.hasSameValuesAs(normalizedControls)) {
+      setState(() => siteListControls = normalizedControls);
+    }
+
     final content = SiteListControlsDialog(
-      initial: siteListControls,
+      initial: normalizedControls,
       sites: sites,
       rounds: rounds,
       profile: widget.profile,
