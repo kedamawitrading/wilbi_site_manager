@@ -21,6 +21,7 @@ import 'package:wilbi_site_manager/services/user_service.dart';
 import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
 import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:wilbi_site_manager/ui/widgets/site_summary_card_widget.dart';
+import 'package:wilbi_site_manager/ui/widgets/site_status_badge.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_form.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_management_dialog.dart';
 import 'package:wilbi_site_manager/models/new_user.dart';
@@ -28,6 +29,7 @@ import 'package:wilbi_site_manager/models/new_user.dart';
 enum _DashboardMenuAction {
   adminSettings,
   installationSelection,
+  appearance,
   resetPassword,
   refresh,
   logout,
@@ -35,7 +37,15 @@ enum _DashboardMenuAction {
 
 class SitesDashboard extends StatefulWidget {
   final UserProfile profile;
-  const SitesDashboard({super.key, required this.profile});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
+
+  const SitesDashboard({
+    super.key,
+    required this.profile,
+    required this.themeMode,
+    required this.onThemeModeChanged,
+  });
 
   @override
   State<SitesDashboard> createState() => _SitesDashboardState();
@@ -55,6 +65,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
         showAdminSettings();
       case _DashboardMenuAction.installationSelection:
         openInstallationSelection();
+      case _DashboardMenuAction.appearance:
+        openAppearanceDialog();
       case _DashboardMenuAction.resetPassword:
         sendOwnPasswordReset();
       case _DashboardMenuAction.refresh:
@@ -103,6 +115,16 @@ class _SitesDashboardState extends State<SitesDashboard> {
     }
     actions.add(
       const PopupMenuItem(
+        value: _DashboardMenuAction.appearance,
+        child: ListTile(
+          leading: Icon(Icons.palette_outlined),
+          title: Text('Appearance'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    );
+    actions.add(
+      const PopupMenuItem(
         value: _DashboardMenuAction.resetPassword,
         child: ListTile(
           leading: Icon(Icons.lock_reset_outlined),
@@ -134,8 +156,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
       borderRadius: BorderRadius.circular(14),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 8,
-          vertical: compact ? 8 : 0,
+          horizontal: compact ? 12 : 10,
+          vertical: compact ? 10 : 8,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -156,6 +178,62 @@ class _SitesDashboardState extends State<SitesDashboard> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> openAppearanceDialog() async {
+    final selectedThemeMode = await showDialog<ThemeMode>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Appearance'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _appearanceOption(
+              dialogContext,
+              mode: ThemeMode.system,
+              title: 'System',
+              subtitle: 'Follow device appearance',
+              icon: Icons.settings_brightness_outlined,
+            ),
+            _appearanceOption(
+              dialogContext,
+              mode: ThemeMode.light,
+              title: 'Light',
+              icon: Icons.light_mode_outlined,
+            ),
+            _appearanceOption(
+              dialogContext,
+              mode: ThemeMode.dark,
+              title: 'Dark',
+              icon: Icons.dark_mode_outlined,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (selectedThemeMode != null && mounted) {
+      widget.onThemeModeChanged(selectedThemeMode);
+    }
+  }
+
+  Widget _appearanceOption(
+    BuildContext dialogContext, {
+    required ThemeMode mode,
+    required String title,
+    required IconData icon,
+    String? subtitle,
+  }) {
+    final isSelected = widget.themeMode == mode;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      trailing: isSelected ? const Icon(Icons.check) : null,
+      selected: isSelected,
+      onTap: () => Navigator.pop(dialogContext, mode),
     );
   }
 
@@ -303,29 +381,36 @@ class _SitesDashboardState extends State<SitesDashboard> {
   }
 
   Widget buildSummaryCards() {
+    final colorScheme = Theme.of(context).colorScheme;
     final summaries = [
       {
         'title': 'Total Sites',
         'value': totalSites,
-        'color': Colors.black,
+        'color': colorScheme.onSurface,
         'icon': Icons.location_on,
       },
       {
         'title': 'Selected Sites',
         'value': selectedSites,
-        'color': Colors.teal,
+        'color': Theme.of(context).brightness == Brightness.dark
+            ? Colors.tealAccent.shade100
+            : Colors.teal.shade700,
         'icon': Icons.add_location_alt_rounded,
         'trailing': selectionStatus == 'confirmed'
-            ? const Tooltip(
+            ? Tooltip(
                 message: 'Installation priority selection is locked',
-                child: Icon(Icons.lock_rounded, color: Colors.red, size: 20),
+                child: Icon(
+                  Icons.lock_rounded,
+                  color: colorScheme.error,
+                  size: 20,
+                ),
               )
             : selectionStatus == 'draft'
-            ? const Tooltip(
+            ? Tooltip(
                 message: 'Installation priority selection is unlocked',
                 child: Icon(
                   Icons.lock_open_rounded,
-                  color: Colors.green,
+                  color: colorScheme.tertiary,
                   size: 20,
                 ),
               )
@@ -334,25 +419,25 @@ class _SitesDashboardState extends State<SitesDashboard> {
       {
         'title': 'Non-Selected Sites',
         'value': notSelectedSites,
-        'color': Colors.red,
+        'color': colorScheme.error,
         'icon': Icons.wrong_location_rounded,
       },
       {
         'title': 'Pending Sites',
         'value': pendingSites,
-        'color': Colors.orange,
+        'color': siteStatusColor(context, 'pending'),
         'icon': Icons.pending_actions_rounded,
       },
       {
         'title': 'In-Progress Sites',
         'value': inProgressSites,
-        'color': Colors.blue,
+        'color': siteStatusColor(context, 'in_progress'),
         'icon': Icons.handyman_rounded,
       },
       {
         'title': 'Completed Sites',
         'value': completedSites,
-        'color': Colors.green,
+        'color': siteStatusColor(context, 'completed'),
         'icon': Icons.check_circle_rounded,
       },
     ];
@@ -370,7 +455,10 @@ class _SitesDashboardState extends State<SitesDashboard> {
         final cardWidth =
             (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
-        Widget buildCard(Map<String, Object?> summary, {required bool compact}) {
+        Widget buildCard(
+          Map<String, Object?> summary, {
+          required bool compact,
+        }) {
           return SiteSummaryCard(
             title: summary['title'] as String,
             value: summary['value'] as int,
@@ -414,6 +502,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
   }
 
   Widget buildDashboardHeader({required bool compact}) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, compact ? 4 : 20, 16, compact ? 2 : 12),
       child: Row(
@@ -433,7 +522,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   Text(
                     'Track site progress and installation status.',
                     style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: Colors.grey),
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                 ],
               ],
@@ -551,9 +640,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
         }
         return Dialog(
           child: SizedBox(
-            width: screenSize.width - 64 < 1120
-                ? screenSize.width - 64
-                : 1120,
+            width: screenSize.width - 64 < 1120 ? screenSize.width - 64 : 1120,
             height: screenSize.height * 0.88,
             child: content,
           ),
@@ -1202,9 +1289,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const AppAlert(
-                      message: 'Failed to initially load sites.',
-                    ),
+                    const AppAlert(message: 'Failed to initially load sites.'),
                     const SizedBox(height: 12),
                     FilledButton.tonalIcon(
                       onPressed: () => loadSites(showRetrySuccess: true),
@@ -1223,8 +1308,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: AppAlert(
-                  message:
-                      'Could not refresh site data. Showing previously loaded data.',
+                  message: 'Could not refresh site data. Showing previously loaded data.',
                   action: TextButton.icon(
                     onPressed: () => loadSites(showRetrySuccess: true),
                     icon: const Icon(Icons.refresh),
@@ -1240,12 +1324,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
             ),
 
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                isShortViewport ? 4 : 12,
-                16,
-                0,
-              ),
+              padding: EdgeInsets.fromLTRB(16, isShortViewport ? 4 : 12, 16, 0),
               child: Row(
                 children: [
                   Expanded(

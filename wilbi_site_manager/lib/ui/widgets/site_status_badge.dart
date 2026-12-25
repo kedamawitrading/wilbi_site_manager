@@ -1,5 +1,15 @@
 import 'package:flutter/material.dart';
 
+Color siteStatusColor(BuildContext context, String status) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return switch (status.trim().toLowerCase()) {
+    'completed' => isDark ? Colors.green.shade300 : Colors.green.shade700,
+    'in_progress' => isDark ? Colors.blue.shade300 : Colors.blue.shade700,
+    'pending' => isDark ? Colors.orange.shade300 : Colors.orange.shade800,
+    _ => Theme.of(context).colorScheme.outline,
+  };
+}
+
 class SiteStatusBadge extends StatelessWidget {
   final String status;
 
@@ -9,31 +19,27 @@ class SiteStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalizedStatus = status.trim().toLowerCase();
 
-    final Color color;
+    final color = siteStatusColor(context, normalizedStatus);
     final IconData icon;
     final String label;
 
     switch (normalizedStatus) {
       case 'completed':
-        color = Colors.green;
         icon = Icons.check_circle_rounded;
         label = 'Completed';
         break;
 
       case 'in_progress':
-        color = Colors.blue;
         icon = Icons.handyman_rounded;
         label = 'In Progress';
         break;
 
       case 'pending':
-        color = Colors.orange;
         icon = Icons.pending_actions_rounded;
         label = 'Pending';
         break;
 
       default:
-        color = Theme.of(context).colorScheme.outline;
         icon = Icons.help_outline;
         label = status.isEmpty ? 'Unknown' : status;
     }
