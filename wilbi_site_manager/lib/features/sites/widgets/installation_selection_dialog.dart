@@ -3,6 +3,8 @@ import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/selection_policy_notice.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 
 class InstallationSelectionDialog extends StatefulWidget {
@@ -46,7 +48,7 @@ class _InstallationSelectionDialogState
     loadData();
   }
 
-  Future<void> loadData() async {
+  Future<void> loadData({bool showRetrySuccess = false}) async {
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -76,6 +78,13 @@ class _InstallationSelectionDialogState
         unlockRequested = loadedUnlockRequest?['status'] == 'pending';
         isLoading = false;
       });
+      if (showRetrySuccess) {
+        AppFeedback.show(
+          context,
+          'Installation selection loaded successfully.',
+          type: AppFeedbackType.success,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -112,9 +121,11 @@ class _InstallationSelectionDialogState
         savedAssignments = Map.of(assignments);
         isSaving = false;
       });
-      ScaffoldMessenger.of(
+      AppFeedback.show(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Selection draft saved.')));
+        'Selection draft saved.',
+        type: AppFeedbackType.success,
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -160,8 +171,10 @@ class _InstallationSelectionDialogState
         confirmedAt = DateTime.now().toIso8601String();
         isSaving = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Installation selection confirmed.')),
+      AppFeedback.show(
+        context,
+        'Installation selection confirmed.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
@@ -204,10 +217,10 @@ class _InstallationSelectionDialogState
         unlockRequested = true;
         isSaving = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unlock request sent to an administrator.'),
-        ),
+      AppFeedback.show(
+        context,
+        'Unlock request sent to an administrator.',
+        type: AppFeedbackType.success,
       );
     } catch (error) {
       if (!mounted) return;
@@ -262,18 +275,16 @@ class _InstallationSelectionDialogState
                 ? const Center(child: CircularProgressIndicator())
                 : errorMessage != null && sites.isEmpty
                 ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(errorMessage!),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: AppAlert(
+                        message: errorMessage!,
+                        action: FilledButton.tonalIcon(
+                          onPressed: () => loadData(showRetrySuccess: true),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Retry'),
                         ),
-                        FilledButton(
-                          onPressed: loadData,
-                          child: const Text('Retry'),
-                        ),
-                      ],
+                      ),
                     ),
                   )
                 : _buildSelectionBody(counts),
@@ -367,10 +378,7 @@ class _InstallationSelectionDialogState
         if (errorMessage != null)
           Padding(
             padding: EdgeInsets.fromLTRB(padding, 8, padding, 0),
-            child: Text(
-              errorMessage!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            child: AppAlert(message: errorMessage!),
           ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: padding, vertical: 8),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RecoveryPasswordPage extends StatefulWidget {
@@ -157,11 +158,8 @@ class _RecoveryPasswordPageState extends State<RecoveryPasswordPage> {
 
                 if (errorMessage != null) ...[
                   const SizedBox(height: 16),
-                  Text(
-                    errorMessage!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                  AppAlert(
+                    message: errorMessage!,
                     textAlign: TextAlign.center,
                   ),
                 ],

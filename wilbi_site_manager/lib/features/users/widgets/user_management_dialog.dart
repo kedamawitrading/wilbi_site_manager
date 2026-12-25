@@ -3,6 +3,8 @@ import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 import 'package:wilbi_site_manager/services/user_service.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class UserManagementDialog extends StatefulWidget {
   final UserProfile currentProfile;
@@ -32,7 +34,7 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
     loadProfiles();
   }
 
-  Future<void> loadProfiles() async {
+  Future<void> loadProfiles({bool showRetrySuccess = false}) async {
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -46,6 +48,13 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
         profiles = result;
         isLoading = false;
       });
+      if (showRetrySuccess) {
+        AppFeedback.show(
+          context,
+          'User accounts loaded successfully.',
+          type: AppFeedbackType.success,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
 
@@ -75,12 +84,10 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
                 .toList();
           } catch (_) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Could not verify assigned sites. The account was not deactivated.',
-                  ),
-                ),
+              AppFeedback.show(
+                context,
+                'Could not verify assigned sites. The account was not deactivated.',
+                type: AppFeedbackType.error,
               );
             }
             return;
@@ -163,18 +170,18 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
             .toList();
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isActive ? 'User account activated.' : 'User account deactivated.',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        isActive ? 'User account activated.' : 'User account deactivated.',
+        type: AppFeedbackType.success,
       );
     } catch (_) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update this user account.')),
+      AppFeedback.show(
+        context,
+        'Could not update this user account.',
+        type: AppFeedbackType.error,
       );
     } finally {
       if (mounted) setState(() => savingProfileId = null);
@@ -206,12 +213,12 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
                 child: Center(child: CircularProgressIndicator()),
               )
             : errorMessage != null
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(errorMessage!),
-                  TextButton(onPressed: loadProfiles, child: const Text('Retry')),
-                ],
+            ? AppAlert(
+                message: errorMessage!,
+                action: TextButton(
+                  onPressed: () => loadProfiles(showRetrySuccess: true),
+                  child: const Text('Retry'),
+                ),
               )
             : profiles.isEmpty
             ? const Text('No user accounts found.')

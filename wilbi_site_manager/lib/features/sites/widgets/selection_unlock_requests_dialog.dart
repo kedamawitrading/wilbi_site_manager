@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/selection_policy_notice.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
+import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class SelectionUnlockRequestsDialog extends StatefulWidget {
   final InstallationRoundService roundService;
@@ -104,14 +106,10 @@ class _SelectionUnlockRequestsDialogState
       );
       await loadRequests();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            approve
-                ? 'Selection unlocked.'
-                : 'Unlock request rejected.',
-          ),
-        ),
+      AppFeedback.show(
+        context,
+        approve ? 'Selection unlocked.' : 'Unlock request rejected.',
+        type: approve ? AppFeedbackType.success : AppFeedbackType.warning,
       );
     } catch (error) {
       if (!mounted) return;
@@ -162,12 +160,7 @@ class _SelectionUnlockRequestsDialogState
                         if (errorMessage != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              errorMessage!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
+                            child: AppAlert(message: errorMessage!),
                           ),
                         Expanded(
                           child: requests.isEmpty
