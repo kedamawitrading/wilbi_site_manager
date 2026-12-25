@@ -1,5 +1,8 @@
 /* This module manages dashboard state and displays the UI */
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
@@ -20,6 +23,14 @@ import 'package:wilbi_site_manager/features/users/widgets/user_form.dart';
 import 'package:wilbi_site_manager/features/users/widgets/user_management_dialog.dart';
 import 'package:wilbi_site_manager/models/new_user.dart';
 
+enum _DashboardMenuAction {
+  adminSettings,
+  installationSelection,
+  resetPassword,
+  refresh,
+  logout,
+}
+
 class SitesDashboard extends StatefulWidget {
   final UserProfile profile;
   const SitesDashboard({super.key, required this.profile});
@@ -33,6 +44,119 @@ class _SitesDashboardState extends State<SitesDashboard> {
   final UserService userService = UserService();
   bool get canEditSites => widget.profile.isAdmin;
 
+  String get firstName =>
+      widget.profile.fullName.trim().split(RegExp(r'\s+')).first;
+
+  void handleDashboardMenuAction(_DashboardMenuAction action) {
+    switch (action) {
+      case _DashboardMenuAction.adminSettings:
+        showAdminSettings();
+      case _DashboardMenuAction.installationSelection:
+        openInstallationSelection();
+      case _DashboardMenuAction.resetPassword:
+        sendOwnPasswordReset();
+      case _DashboardMenuAction.refresh:
+        loadSites();
+      case _DashboardMenuAction.logout:
+        logout();
+    }
+  }
+
+  Widget buildProfileMenu({required bool compact}) {
+    final actions = <PopupMenuEntry<_DashboardMenuAction>>[];
+    if (compact) {
+      actions.add(
+        const PopupMenuItem(
+          value: _DashboardMenuAction.refresh,
+          child: ListTile(
+            leading: Icon(Icons.refresh),
+            title: Text('Refresh'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      );
+    }
+    if (widget.profile.isAdmin) {
+      actions.add(
+        const PopupMenuItem(
+          value: _DashboardMenuAction.adminSettings,
+          child: ListTile(
+            leading: Icon(Icons.settings_outlined),
+            title: Text('Admin Settings'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      );
+    } else if (widget.profile.role == 'client') {
+      actions.add(
+        const PopupMenuItem(
+          value: _DashboardMenuAction.installationSelection,
+          child: ListTile(
+            leading: Icon(Icons.playlist_add_check_circle_outlined),
+            title: Text('Installation Round Selection'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      );
+    }
+    actions.add(
+      const PopupMenuItem(
+        value: _DashboardMenuAction.resetPassword,
+        child: ListTile(
+          leading: Icon(Icons.lock_reset_outlined),
+          title: Text('Reset Own Password'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    );
+    if (compact) {
+      actions
+        ..add(const PopupMenuDivider())
+        ..add(
+          const PopupMenuItem(
+            value: _DashboardMenuAction.logout,
+            child: ListTile(
+              leading: Icon(Icons.logout),
+              title: Text('Log Out'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        );
+    }
+
+    final initial = firstName.isEmpty ? '?' : firstName[0].toUpperCase();
+    return PopupMenuButton<_DashboardMenuAction>(
+      tooltip: 'Account menu',
+      onSelected: handleDashboardMenuAction,
+      itemBuilder: (context) => actions,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 8,
+          vertical: compact ? 8 : 0,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 16,
+              child: Text(initial, style: const TextStyle(fontSize: 14)),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: compact ? 78 : 120),
+              child: Text(
+                firstName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +168,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
   bool isRefreshing = false;
   String? errorMessage;
   int requestVersion = 0;
+  int selectionStatusRequest = 0;
+  String? selectionStatus;
   SiteListControls siteListControls = const SiteListControls();
 
   List<Site> get visibleSites {
@@ -160,6 +286,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
   int get completedSites =>
       sites.where((site) => site.status == 'completed').length;
 
+  Future<void> loadSelectionStatus() async {
+    final currentRequest = ++selectionStatusRequest;
+    try {
+      final status = await InstallationRoundService().getSelectionStatus();
+      if (!mounted || currentRequest != selectionStatusRequest) return;
+      setState(() => selectionStatus = status);
+    } catch (_) {
+      if (!mounted || currentRequest != selectionStatusRequest) return;
+      setState(() => selectionStatus = null);
+    }
+  }
+
   Widget buildSummaryCards() {
     final summaries = [
       {
@@ -173,6 +311,21 @@ class _SitesDashboardState extends State<SitesDashboard> {
         'value': selectedSites,
         'color': Colors.teal,
         'icon': Icons.add_location_alt_rounded,
+        'trailing': selectionStatus == 'confirmed'
+            ? const Tooltip(
+                message: 'Installation priority selection is locked',
+                child: Icon(Icons.lock_rounded, color: Colors.red, size: 20),
+              )
+            : selectionStatus == 'draft'
+            ? const Tooltip(
+                message: 'Installation priority selection is unlocked',
+                child: Icon(
+                  Icons.lock_open_rounded,
+                  color: Colors.green,
+                  size: 20,
+                ),
+              )
+            : null,
       },
       {
         'title': 'Non-Selected Sites',
@@ -202,6 +355,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final isShortViewport = MediaQuery.sizeOf(context).height < 520;
         final columns = constraints.maxWidth <= 750
             ? 2
             : constraints.maxWidth <= 1300
@@ -212,28 +366,52 @@ class _SitesDashboardState extends State<SitesDashboard> {
         final cardWidth =
             (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
+        Widget buildCard(Map<String, Object?> summary, {required bool compact}) {
+          return SiteSummaryCard(
+            title: summary['title'] as String,
+            value: summary['value'] as int,
+            color: summary['color'] as Color,
+            icon: summary['icon'] as IconData,
+            compact: compact,
+            trailing: summary['trailing'] as Widget?,
+          );
+        }
+
+        if (constraints.maxWidth <= 750 || isShortViewport) {
+          return SizedBox(
+            height: isShortViewport ? 94 : 82,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: summaries.length,
+              separatorBuilder: (context, index) =>
+                  const SizedBox(width: spacing),
+              itemBuilder: (context, index) => SizedBox(
+                width: isShortViewport ? 160 : 178,
+                child: buildCard(summaries[index], compact: true),
+              ),
+            ),
+          );
+        }
+
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
-          children: summaries.map((summary) {
-            return SizedBox(
-              width: cardWidth,
-              child: SiteSummaryCard(
-                title: summary['title'] as String,
-                value: summary['value'] as int,
-                color: summary['color'] as Color,
-                icon: summary['icon'] as IconData,
-              ),
-            );
-          }).toList(),
+          children: summaries
+              .map(
+                (summary) => SizedBox(
+                  width: cardWidth,
+                  child: buildCard(summary, compact: false),
+                ),
+              )
+              .toList(),
         );
       },
     );
   }
 
-  Widget buildDashboardHeader() {
+  Widget buildDashboardHeader({required bool compact}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      padding: EdgeInsets.fromLTRB(16, compact ? 4 : 20, 16, compact ? 2 : 12),
       child: Row(
         children: [
           Expanded(
@@ -242,14 +420,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
               children: [
                 Text(
                   'Installation Overview',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  style: compact
+                      ? Theme.of(context).textTheme.titleMedium
+                      : Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Track site progress and installation status.',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: Colors.grey),
-                ),
+                if (!compact) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Track site progress and installation status.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: Colors.grey),
+                  ),
+                ],
               ],
             ),
           ),
@@ -263,6 +445,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          scrollable: true,
           title: const Text('Admin Settings'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -277,6 +460,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.add_location_alt_outlined),
+                title: const Text('Add Site'),
+                subtitle: const Text('Create an installation site'),
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  openSiteForm();
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.manage_accounts_outlined),
                 title: const Text('Manage Users'),
                 subtitle: const Text('Activate or deactivate accounts'),
@@ -287,6 +479,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                     builder: (_) => UserManagementDialog(
                       currentProfile: widget.profile,
                       userService: userService,
+                      siteService: siteService,
                     ),
                   );
                 },
@@ -344,21 +537,21 @@ class _SitesDashboardState extends State<SitesDashboard> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) {
-        final screenWidth = MediaQuery.of(dialogContext).size.width;
+        final screenSize = MediaQuery.sizeOf(dialogContext);
         final content = InstallationSelectionDialog(
           roundService: InstallationRoundService(),
           siteService: siteService,
         );
-        if (screenWidth < 600) {
+        if (screenSize.width < 600 || screenSize.height < 520) {
           return Dialog.fullscreen(child: SizedBox.expand(child: content));
         }
         return Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SizedBox(
-              height: MediaQuery.of(dialogContext).size.height * 0.82,
-              child: content,
-            ),
+          child: SizedBox(
+            width: screenSize.width - 64 < 1120
+                ? screenSize.width - 64
+                : 1120,
+            height: screenSize.height * 0.88,
+            child: content,
           ),
         );
       },
@@ -777,6 +970,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
   }
 
   Future<void> loadSites() async {
+    unawaited(loadSelectionStatus());
     final currentRequest = ++requestVersion;
 
     if (!mounted) return;
@@ -902,45 +1096,67 @@ class _SitesDashboardState extends State<SitesDashboard> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> sendOwnPasswordReset() async {
+    final email = Supabase.instance.client.auth.currentUser?.email;
+    if (email == null || email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not find the signed-in email.')),
+      );
+      return;
+    }
+
+    try {
+      if (kIsWeb) {
+        await Supabase.instance.client.auth.resetPasswordForEmail(
+          email,
+          redirectTo: Uri.base.origin,
+        );
+      } else {
+        await Supabase.instance.client.auth.resetPasswordForEmail(email);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password reset link sent. Check your email.'),
+        ),
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not send password reset link: ${error.message}'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not send password reset link.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final filteredSites = visibleSites;
+    final isShortViewport = MediaQuery.sizeOf(context).height < 520;
     return Scaffold(
       appBar: AppBar(
-        title: const Text("WILBI Site Manager"),
+        toolbarHeight: isShortViewport ? 48 : null,
+        title: const Text('WILBI RP Sites'),
         actions: [
-          if (widget.profile.isAdmin)
+          buildProfileMenu(compact: MediaQuery.sizeOf(context).width < 600),
+          if (MediaQuery.sizeOf(context).width >= 600) ...[
             IconButton(
-              onPressed: showAdminSettings,
-              icon: const Icon(Icons.settings),
-              tooltip: 'Admin Settings',
+              onPressed: loadSites,
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
             ),
-          if (widget.profile.isAdmin)
             IconButton(
-              onPressed: () => openSiteForm(),
-              icon: const Icon(Icons.add_location_alt_outlined),
-              tooltip: 'Add A New Site',
+              onPressed: logout,
+              icon: const Icon(Icons.logout),
+              tooltip: 'Log Out',
             ),
-          if (widget.profile.role == 'client')
-            IconButton(
-              onPressed: openInstallationSelection,
-              icon: const Icon(Icons.playlist_add_check_circle_outlined),
-              tooltip: 'Select Installation Rounds',
-            ),
-          IconButton(
-            onPressed: () {
-              loadSites();
-            },
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-          ),
-          IconButton(
-            onPressed: () {
-              logout();
-            },
-            icon: const Icon(Icons.logout),
-            tooltip: 'Log Out',
-          ),
+          ],
         ],
       ),
       body: Column(
@@ -973,7 +1189,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   TextButton(onPressed: loadSites, child: const Text("Retry")),
                 ],
               ),
-            buildDashboardHeader(),
+            buildDashboardHeader(compact: isShortViewport),
 
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -981,7 +1197,12 @@ class _SitesDashboardState extends State<SitesDashboard> {
             ),
 
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                isShortViewport ? 4 : 12,
+                16,
+                0,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -992,6 +1213,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   ),
                   TextButton.icon(
                     onPressed: openSiteListControls,
+                    style: isShortViewport
+                        ? TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          )
+                        : null,
                     icon: Icon(
                       Icons.tune,
                       color: siteListControls.isDefault
@@ -1003,7 +1229,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: isShortViewport ? 4 : 16),
             if (filteredSites.isEmpty)
               const Expanded(
                 child: Center(child: Text("No sites match these filters")),

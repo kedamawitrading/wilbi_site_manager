@@ -5,11 +5,13 @@ import 'package:wilbi_site_manager/models/site.dart';
 class OpenSiteMapButton extends StatelessWidget {
   final Site site;
   final bool compact;
+  final bool showLabel;
 
   const OpenSiteMapButton({
     super.key,
     required this.site,
     this.compact = false,
+    this.showLabel = false,
   });
 
   Future<void> _openMap(BuildContext context) async {
@@ -35,6 +37,17 @@ class OpenSiteMapButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) {
+      if (showLabel) {
+        return TextButton.icon(
+          onPressed: () => _openMap(context),
+          icon: const Icon(Icons.directions_outlined, size: 18),
+          label: const Text('Map'),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+        );
+      }
       return IconButton(
         tooltip: 'Open location in Google Maps',
         onPressed: () => _openMap(context),

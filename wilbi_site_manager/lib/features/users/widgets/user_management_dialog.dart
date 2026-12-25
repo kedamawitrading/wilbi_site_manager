@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
+import 'package:wilbi_site_manager/services/site_service.dart';
 import 'package:wilbi_site_manager/services/user_service.dart';
 
 class UserManagementDialog extends StatefulWidget {
   final UserProfile currentProfile;
   final UserService userService;
+  final SiteService siteService;
 
   const UserManagementDialog({
     super.key,
     required this.currentProfile,
     required this.userService,
+    required this.siteService,
   });
 
   @override
@@ -56,6 +60,90 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
     setState(() => savingProfileId = profile.id);
 
     try {
+      if (!isActive) {
+        if (profile.role == 'site_manager') {
+          final List<Site> assignedSites;
+          try {
+            assignedSites = (await widget.siteService.getSites(
+              includeAdminMetadata: true,
+            ))
+                .where(
+                  (site) =>
+                      site.siteManagerId == profile.id &&
+                      site.status != 'completed',
+                )
+                .toList();
+          } catch (_) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Could not verify assigned sites. The account was not deactivated.',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+
+          if (!mounted) return;
+          if (assignedSites.isNotEmpty) {
+            await showDialog<void>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                scrollable: true,
+                title: const Text('Cannot Deactivate Site Manager'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${profile.fullName} is assigned to '
+                      '${assignedSites.length} unfinished site(s). Complete or '
+                      'reassign these sites before deactivating this account.',
+                    ),
+                    const SizedBox(height: 12),
+                    ...assignedSites.map((site) => Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text('- ${site.name}'),
+                        )),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('OK'),
+                  ),
+                ],
+              ),
+            );
+            return;
+          }
+        }
+
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Deactivate Account?'),
+            content: Text(
+              'Deactivate ${profile.fullName}? They will no longer be able '
+              'to sign in until the account is activated again.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Deactivate'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+
       await widget.userService.setProfileActive(profile, isActive);
       if (!mounted) return;
 

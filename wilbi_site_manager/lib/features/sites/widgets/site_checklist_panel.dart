@@ -116,12 +116,19 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final currentChecklist = checklist;
+    final hasUnsavedChanges = currentChecklist != null &&
+        savedChecklist?.hasSameValuesAs(currentChecklist) != true;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(),
         const SizedBox(height: 12),
-        Text('Installation Checklist', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Installation Checklist',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (isLoading)
           const Center(child: CircularProgressIndicator())
@@ -134,6 +141,40 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
             ],
           )
         else if (checklist != null) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Progress',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              Text(
+                '${checklist!.completedItems} of '
+                '${SiteChecklist.totalItems} complete',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: checklist!.progress,
+            minHeight: 12,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          if (widget.canEdit && hasUnsavedChanges) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                isSaving ? 'Saving changes...' : 'Unsaved changes',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
           if (errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

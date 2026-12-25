@@ -143,7 +143,7 @@ class _SiteDetailsViewState extends State<SiteDetailsView> {
             if (widget.canEdit) ...[
               const SizedBox(height: 20),
               Wrap(
-                alignment: WrapAlignment.end,
+                alignment: WrapAlignment.spaceBetween,
                 spacing: 8,
                 runSpacing: 8,
                 children: [
@@ -162,15 +162,16 @@ class _SiteDetailsViewState extends State<SiteDetailsView> {
                           : 'Change Manager',
                     ),
                   ),
-                  OutlinedButton.icon(
+                  IconButton(
+                    tooltip: 'Delete Site',
                     onPressed: widget.onDelete,
+                    color: Theme.of(context).colorScheme.error,
                     icon: const Icon(Icons.delete_outline),
-                    label: const Text('Delete Site'),
                   ),
-                  FilledButton.icon(
+                  IconButton(
+                    tooltip: 'Edit Site',
                     onPressed: widget.onEdit,
-                    icon: const Icon(Icons.edit),
-                    label: const Text('Edit Site'),
+                    icon: const Icon(Icons.edit_outlined),
                   ),
                 ],
               ),

@@ -285,45 +285,102 @@ class _InstallationSelectionDialogState
   }
 
   Widget _buildSelectionBody(Map<String, int> counts) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 840) {
+          return Row(
+            children: [
+              SizedBox(
+                width: 360,
+                child: SingleChildScrollView(
+                  child: _buildSelectionSummary(counts, compact: true),
+                ),
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: _buildSiteList()),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            SizedBox(
+              height: constraints.maxHeight *
+                  (MediaQuery.sizeOf(context).height < 520 ? 0.3 : 0.42),
+              child: SingleChildScrollView(
+                child: _buildSelectionSummary(counts, compact: true),
+              ),
+            ),
+            Expanded(child: _buildSiteList()),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSelectionSummary(
+    Map<String, int> counts, {
+    required bool compact,
+  }) {
+    final padding = compact ? 12.0 : 16.0;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: const SelectionPolicyNotice(),
+          padding: EdgeInsets.fromLTRB(padding, compact ? 8 : 12, padding, 0),
+          child: SelectionPolicyNotice(compact: compact),
         ),
         if (isConfirmed)
-          _SelectionBanner(
-            icon: Icons.lock_outline,
-            message: confirmedAt == null
-                ? 'Selection confirmed and locked.'
-                : 'Selection confirmed and locked on '
-                      '${_formatDate(confirmedAt!)}.',
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: padding,
+              vertical: compact ? 4 : 8,
+            ),
+            child: _SelectionBanner(
+              icon: Icons.lock_outline,
+              compact: compact,
+              message: confirmedAt == null
+                  ? 'Selection confirmed and locked.'
+                  : 'Selection confirmed and locked on '
+                        '${_formatDate(confirmedAt!)}.',
+            ),
           )
         else
-          _SelectionBanner(
-            icon: Icons.edit_note_outlined,
-            message: 'Draft selection: $selectedCount of ${sites.length} '
-                'sites assigned. Save your draft or confirm to lock it for '
-                'both parties.',
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: padding,
+              vertical: compact ? 4 : 8,
+            ),
+            child: _SelectionBanner(
+              icon: Icons.edit_note_outlined,
+              compact: compact,
+              message: 'Draft selection: $selectedCount of ${sites.length} '
+                  'sites assigned. Save your draft or confirm to lock it for '
+                  'both parties.',
+            ),
           ),
         if (latestUnlockRequest != null)
-          _UnlockRequestStatus(request: latestUnlockRequest!),
+          _UnlockRequestStatus(
+            request: latestUnlockRequest!,
+            isSelectionConfirmed: isConfirmed,
+          ),
         if (errorMessage != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: EdgeInsets.fromLTRB(padding, 8, padding, 0),
             child: Text(
               errorMessage!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: padding, vertical: 8),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: activeRounds
                 .map(
                   (round) => Chip(
+                    visualDensity: compact ? VisualDensity.compact : null,
                     label: Text(
                       '${round.name}: ${counts[round.id] ?? 0} / '
                       '${round.targetSites}',
@@ -334,74 +391,104 @@ class _InstallationSelectionDialogState
           ),
         ),
         if (activeRounds.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: padding, vertical: 8),
+            child: const Text(
               'No active rounds are configured. Contact an administrator.',
             ),
           ),
-        Expanded(
-          child: isConfirmed
-              ? _ConfirmedSelectionTable(
-                  sites: sites
-                      .where((site) => assignments.containsKey(site.id))
-                      .toList(),
-                  assignments: assignments,
-                  rounds: rounds,
-                )
-              : sites.isEmpty
-              ? const Center(child: Text('No sites are available.'))
-              : ListView.builder(
-                  itemCount: sites.length,
-                  itemBuilder: (context, index) {
-                    final site = sites[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 5,
-                      ),
-                      child: ListTile(
-                        title: Text(site.name),
-                        subtitle: site.cityName?.isNotEmpty == true
-                            ? Text(site.cityName!)
-                            : null,
-                        trailing: SizedBox(
-                          width: 220,
-                          child: DropdownButtonFormField<String?>(
-                            initialValue: assignments[site.id],
-                            decoration: const InputDecoration(
-                              labelText: 'Installation round',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: [
-                              const DropdownMenuItem<String?>(
-                                value: null,
-                                child: Text('Not selected'),
-                              ),
-                              ...rounds.map(
-                                (round) => DropdownMenuItem<String?>(
-                                  value: round.id,
-                                  enabled: canChooseRound(site, round),
-                                  child: Text(
-                                    round.isActive
-                                        ? round.name
-                                        : '${round.name} (inactive)',
-                                  ),
-                                ),
-                              ),
-                            ],
-                            onChanged: isConfirmed || isSaving
-                                ? null
-                                : (value) => setSiteRound(site.id, value),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
       ],
+    );
+  }
+
+  Widget _buildSiteList() {
+    if (isConfirmed) {
+      return _ConfirmedSelectionTable(
+        sites: sites
+            .where((site) => assignments.containsKey(site.id))
+            .toList(),
+        assignments: assignments,
+        rounds: rounds,
+      );
+    }
+    if (sites.isEmpty) {
+      return const Center(child: Text('No sites are available.'));
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useTrailingDropdown = constraints.maxWidth >= 560;
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+          itemCount: sites.length,
+          itemBuilder: (context, index) {
+            final site = sites[index];
+            final dropdown = DropdownButtonFormField<String?>(
+              initialValue: assignments[site.id],
+              isExpanded: true,
+              menuMaxHeight: 280,
+              decoration: const InputDecoration(
+                labelText: 'Installation round',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('Not selected'),
+                ),
+                ...rounds.map(
+                  (round) => DropdownMenuItem<String?>(
+                    value: round.id,
+                    enabled: canChooseRound(site, round),
+                    child: Text(
+                      round.isActive ? round.name : '${round.name} (inactive)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+              onChanged: isConfirmed || isSaving
+                  ? null
+                  : (value) => setSiteRound(site.id, value),
+            );
+
+            return Card(
+              margin: const EdgeInsets.symmetric(vertical: 5),
+              child: useTrailingDropdown
+                  ? ListTile(
+                      title: Text(site.name),
+                      subtitle: site.cityName?.isNotEmpty == true
+                          ? Text(site.cityName!)
+                          : null,
+                      trailing: SizedBox(width: 220, child: dropdown),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            site.name,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          if (site.cityName?.isNotEmpty == true) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              site.cityName!,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          dropdown,
+                        ],
+                      ),
+                    ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -461,20 +548,25 @@ class _InstallationSelectionDialogState
 
 class _SelectionBanner extends StatelessWidget {
   final IconData icon;
+  final bool compact;
   final String message;
 
-  const _SelectionBanner({required this.icon, required this.message});
+  const _SelectionBanner({
+    required this.icon,
+    required this.message,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(compact ? 10 : 16),
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Row(
         children: [
           Icon(icon),
-          const SizedBox(width: 12),
+          SizedBox(width: compact ? 8 : 12),
           Expanded(child: Text(message)),
         ],
       ),
@@ -573,8 +665,12 @@ class _ConfirmedSelectionTable extends StatelessWidget {
 
 class _UnlockRequestStatus extends StatelessWidget {
   final Map<String, dynamic> request;
+  final bool isSelectionConfirmed;
 
-  const _UnlockRequestStatus({required this.request});
+  const _UnlockRequestStatus({
+    required this.request,
+    required this.isSelectionConfirmed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -588,8 +684,10 @@ class _UnlockRequestStatus extends StatelessWidget {
         icon = Icons.hourglass_top;
         break;
       case 'approved':
-        label = 'Approved; selection unlocked';
-        icon = Icons.lock_open;
+        label = isSelectionConfirmed
+            ? 'Approved; selection has since been locked again'
+            : 'Approved; selection unlocked';
+        icon = isSelectionConfirmed ? Icons.lock_outline : Icons.lock_open;
         break;
       case 'rejected':
         label = 'Rejected';

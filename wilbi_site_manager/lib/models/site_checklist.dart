@@ -1,4 +1,6 @@
 class SiteChecklist {
+  static const totalItems = 6;
+
   final bool oldWayfindingSignDismantled;
   final bool oldLightboxSignDismantled;
   final bool newWayfindingSignMounted;
@@ -14,6 +16,17 @@ class SiteChecklist {
     required this.electricalConnectionTested,
     required this.mountingFittingTested,
   });
+
+  int get completedItems => [
+        oldWayfindingSignDismantled,
+        oldLightboxSignDismantled,
+        newWayfindingSignMounted,
+        newLightboxSignMounted,
+        electricalConnectionTested,
+        mountingFittingTested,
+      ].where((isComplete) => isComplete).length;
+
+  double get progress => completedItems / totalItems;
 
   factory SiteChecklist.fromMap(Map<String, dynamic> map) {
     return SiteChecklist(
