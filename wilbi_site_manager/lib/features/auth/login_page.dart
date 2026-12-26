@@ -172,7 +172,7 @@ class _LoginPageState extends State<LoginPage> {
                     TextFormField(
                       controller: passwordController,
                       obscureText: obscurePassword,
-                      autofillHints: const [AutofillHints.username],
+                      autofillHints: const [AutofillHints.password],
                       decoration: InputDecoration(
                         labelText: 'Password',
                         border: const OutlineInputBorder(),
