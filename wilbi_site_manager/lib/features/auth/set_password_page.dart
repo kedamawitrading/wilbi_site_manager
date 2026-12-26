@@ -86,94 +86,98 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.lock_outline, size: 48),
-                const SizedBox(height: 24),
-                Text(
-                  'Set Your Password',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Before continuing, please create a new password for your account.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 32),
-
-                TextField(
-                  controller: passwordController,
-                  obscureText: obscurePassword,
-                  enabled: !isLoading,
-                  decoration: InputDecoration(
-                    labelText: 'New password',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setState(() {
-                          obscurePassword = !obscurePassword;
-                        });
-                      },
-                      icon: Icon(
-                        obscurePassword
-                            ? Icons.visibility
-                            : Icons.visibility_off,
-                      ),
-                    ),
+            child: AutofillGroup(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.lock_outline, size: 48),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Set Your Password',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                ),
-
-                const SizedBox(height: 16),
-
-                TextField(
-                  controller: confirmPasswordController,
-                  obscureText: obscureConfirmation,
-                  enabled: !isLoading,
-                  decoration: InputDecoration(
-                    labelText: 'Confirm password',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setState(() {
-                          obscureConfirmation = !obscureConfirmation;
-                        });
-                      },
-                      icon: Icon(
-                        obscureConfirmation
-                            ? Icons.visibility
-                            : Icons.visibility_off,
-                      ),
-                    ),
-                  ),
-                  onSubmitted: (_) {
-                    if (!isLoading) submit();
-                  },
-                ),
-
-                if (errorMessage != null) ...[
-                  const SizedBox(height: 16),
-                  AppAlert(
-                    message: errorMessage!,
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Before continuing, please create a new password for your account.',
                     textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 32),
+
+                  TextField(
+                    controller: passwordController,
+                    obscureText: obscurePassword,
+                    autofillHints: const [AutofillHints.newPassword],
+                    enabled: !isLoading,
+                    decoration: InputDecoration(
+                      labelText: 'New password',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            obscurePassword = !obscurePassword;
+                          });
+                        },
+                        icon: Icon(
+                          obscurePassword
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  TextField(
+                    controller: confirmPasswordController,
+                    obscureText: obscureConfirmation,
+                    autofillHints: const [AutofillHints.newPassword],
+                    enabled: !isLoading,
+                    decoration: InputDecoration(
+                      labelText: 'Confirm password',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            obscureConfirmation = !obscureConfirmation;
+                          });
+                        },
+                        icon: Icon(
+                          obscureConfirmation
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                        ),
+                      ),
+                    ),
+                    onSubmitted: (_) {
+                      if (!isLoading) submit();
+                    },
+                  ),
+
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    AppAlert(
+                      message: errorMessage!,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+
+                  const SizedBox(height: 24),
+
+                  FilledButton(
+                    onPressed: isLoading ? null : submit,
+                    child: isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Set Password'),
+                  ),
                 ],
-
-                const SizedBox(height: 24),
-
-                FilledButton(
-                  onPressed: isLoading ? null : submit,
-                  child: isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Set Password'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
