@@ -1,6 +1,6 @@
 # wilbi_site_manager
 
-A new Flutter project.
+A Site Management Platform developed by Kedamawi Trading to Track, Manage, and Report Upon Completion of the WildBerries (WilBi) Rebranding Project.
 
 ## Getting Started
 
