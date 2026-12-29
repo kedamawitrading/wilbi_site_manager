@@ -1,0 +1,3 @@
+-- Ordered V1 to V2 upgrade. Record each structural change here before applying
+-- its new section in development. Rehearse the complete file on a fresh
+-- synthetic V1 environment before a manually approved production release.

@@ -3,18 +3,67 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:toastification/toastification.dart';
 import 'package:wilbi_site_manager/features/auth/auth_gate.dart';
-import 'package:wilbi_site_manager/features/sites/sites_dashboard.dart';
+
+const _appEnvironment = String.fromEnvironment('APP_ENV');
+
+String? validateAppConfiguration({
+  required String environment,
+  required String url,
+  required String publishableKey,
+}) {
+  final projectRef = switch (environment) {
+    'development' => 'zterorjmvxodsebfmygh',
+    'production' => 'ciigveiceamreqrvngvm',
+    _ => null,
+  };
+  if (projectRef == null) {
+    return 'Set APP_ENV to development or production.';
+  }
+
+  final expectedUrl = 'https://$projectRef.supabase.co';
+  if (url != expectedUrl && url != '$expectedUrl/') {
+    return 'Set SUPABASE_URL to the Supabase project for APP_ENV.';
+  }
+
+  if (!RegExp(r'^sb_publishable_[A-Za-z0-9_-]{20,}$')
+          .hasMatch(publishableKey) ||
+      RegExp(
+        r'placeholder|replace.me|your.key',
+        caseSensitive: false,
+      ).hasMatch(publishableKey)) {
+    return 'Set SUPABASE_PUBLISHABLE_KEY to the project publishable key.';
+  }
+  return null;
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+  const url = String.fromEnvironment('SUPABASE_URL');
+  const publishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  final configurationError = validateAppConfiguration(
+    environment: _appEnvironment,
+    url: url,
+    publishableKey: publishableKey,
   );
+  if (configurationError != null) {
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('WILBI configuration error\n$configurationError'),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
 
-  //await Supabase.instance.client.auth.signOut();
-
+  await Supabase.initialize(url: url, publishableKey: publishableKey);
   runApp(const WilbiApp());
 }
 
@@ -120,6 +169,13 @@ class _WilbiAppState extends State<WilbiApp> {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: themeMode,
+        builder: _appEnvironment == 'development'
+            ? (context, child) => Banner(
+                message: 'DEV',
+                location: BannerLocation.bottomEnd,
+                child: child,
+              )
+            : null,
         home: AuthGate(
           themeMode: themeMode,
           onThemeModeChanged: updateThemeMode,
