@@ -11,11 +11,13 @@ import 'package:wilbi_site_manager/services/site_service.dart';
 class InstallationSelectionDialog extends StatefulWidget {
   final InstallationRoundService roundService;
   final SiteService siteService;
+  final VoidCallback onConfirmed;
 
   const InstallationSelectionDialog({
     super.key,
     required this.roundService,
     required this.siteService,
+    required this.onConfirmed,
   });
 
   @override
@@ -169,6 +171,7 @@ class _InstallationSelectionDialogState
       }
       await widget.roundService.confirmSelection();
       if (!mounted) return;
+      widget.onConfirmed();
       setState(() {
         selectionStatus = 'confirmed';
         confirmedAt = DateTime.now().toIso8601String();

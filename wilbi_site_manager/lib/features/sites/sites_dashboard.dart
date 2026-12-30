@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/dashboard_action_badge.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_controls_dialog.dart';
@@ -250,15 +251,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
   String? errorMessage;
   int requestVersion = 0;
   int selectionStatusRequest = 0;
+  int unlockCountRequest = 0;
+  int pendingUnlocks = 0;
+  bool hasActiveRound = false;
   String? selectionStatus;
   SiteListControls siteListControls = const SiteListControls();
 
   List<Site> get visibleSites {
     final result = sites.where((site) {
-      if (siteListControls.status != '__all__' &&
-          site.status != siteListControls.status) {
-        return false;
-      }
+      if (!siteListControls.matchesStatus(site.status)) return false;
       if (siteListControls.round == '__unassigned__' &&
           site.installationRoundId != null) {
         return false;
@@ -380,16 +381,46 @@ class _SitesDashboardState extends State<SitesDashboard> {
   int get completedSites =>
       sites.where((site) => site.status == 'completed').length;
 
+  void refreshSelectionActions() {
+    if (!mounted) return;
+    unawaited(loadSelectionStatus());
+    if (widget.profile.isAdmin) unawaited(loadUnlockCount());
+  }
+
+  Future<void> loadUnlockCount() async {
+    final request = ++unlockCountRequest;
+    try {
+      final count = await InstallationRoundService().countPendingUnlockRequests();
+      if (!mounted || request != unlockCountRequest) return;
+      setState(() => pendingUnlocks = count);
+    } catch (error) {
+      checkAccessFailure(error);
+      if (!mounted || request != unlockCountRequest) return;
+      setState(() => pendingUnlocks = 0);
+    }
+  }
+
   Future<void> loadSelectionStatus() async {
     final currentRequest = ++selectionStatusRequest;
     try {
-      final status = await InstallationRoundService().getSelectionStatus();
+      final service = InstallationRoundService();
+      final status = await service.getSelectionStatus();
       if (!mounted || currentRequest != selectionStatusRequest) return;
-      setState(() => selectionStatus = status);
+      setState(() {
+        selectionStatus = status;
+        if (status != 'draft') hasActiveRound = false;
+      });
+      if (widget.profile.role != 'client' || status != 'draft') return;
+      final rounds = await service.getRounds();
+      if (!mounted || currentRequest != selectionStatusRequest) return;
+      setState(() => hasActiveRound = rounds.any((round) => round.isActive));
     } catch (error) {
       checkAccessFailure(error);
       if (!mounted || currentRequest != selectionStatusRequest) return;
-      setState(() => selectionStatus = null);
+      setState(() {
+        selectionStatus = null;
+        hasActiveRound = false;
+      });
     }
   }
 
@@ -645,6 +676,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenSize = MediaQuery.sizeOf(dialogContext);
         final content = InstallationSelectionDialog(
+          onConfirmed: refreshSelectionActions,
           roundService: InstallationRoundService(),
           siteService: siteService,
         );
@@ -669,6 +701,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenWidth = MediaQuery.of(dialogContext).size.width;
         final content = SelectionUnlockRequestsDialog(
+          onReviewed: refreshSelectionActions,
           roundService: InstallationRoundService(),
         );
         if (screenWidth < 600) {
@@ -750,7 +783,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
           showAdminMetadata: widget.profile.isAdmin,
           siteService: siteService,
           onChecklistStatusChanged: (status) {
+            if (!mounted) return;
             setState(() {
+              // A site read started before this save may still be in flight.
+              requestVersion++;
+              isRefreshing = false;
               sites = sites
                   .map(
                     (existingSite) => existingSite.id == site.id
@@ -1102,7 +1139,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
   }
 
   Future<void> loadSites({bool showRetrySuccess = false}) async {
-    unawaited(loadSelectionStatus());
+    refreshSelectionActions();
     final currentRequest = ++requestVersion;
 
     if (!mounted) return;
@@ -1289,6 +1326,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
         toolbarHeight: isShortViewport ? 48 : null,
         title: const Text('WILBI RP Sites'),
         actions: [
+          DashboardActionBadge(
+            profile: widget.profile,
+            sites: sites,
+            pendingUnlocks: pendingUnlocks,
+            selectionStatus: selectionStatus,
+            hasActiveRound: hasActiveRound,
+            onReview: openUnlockRequests,
+            onSelect: openInstallationSelection,
+            onAssignments: () => setState(() {
+              siteListControls = SiteListControls.outstandingAssignments;
+            }),
+          ),
           buildProfileMenu(compact: MediaQuery.sizeOf(context).width < 600),
           if (MediaQuery.sizeOf(context).width >= 600) ...[
             IconButton(

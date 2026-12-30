@@ -1,4 +1,4 @@
-# WILBI checkpoint • 2026-12-29
+# WILBI checkpoint • 2026-12-30
 
 Read AGENTS.md first. V1 tracks installation work across sites. It is live on Cloudflare Pages (wilbi-site-manager.pages.dev) and in active use. V2 has a tight operational deadline with no confirmed date in this brief.
 
@@ -20,7 +20,7 @@ High priority before production release (C4): verify and remediate elevated gran
 
 ## Priorities
 
-1. Role-specific notifications, email consent and in-app badges.
+1. Role-specific action badges. Email consent and preferences are deferred.
 2. Media support, primarily site installation photographs using private Cloudflare R2 storage.
 3. Server-triggered updates and frontend session validation.
 4. System-wide security hardening.
@@ -50,7 +50,7 @@ For the deadline-driven initial release, retain the existing administrator email
 
 **Stage C — V2 development**
 
-- C1 **NEXT** Implement notifications.
+- C1 **ACCEPTED** Role-specific dashboard badges.
 - C2 **COMPLETE** Implement media support.
 - C3 **PENDING** Implement server-triggered updates.
 - C4 **FUNCTIONALLY ACCEPTED AND COMMITTED** Implement session validation and security hardening.
@@ -103,7 +103,7 @@ The developer configured wilbi-media-dev with Standard storage and public access
 
 Media objects will stay in private Cloudflare R2 storage. Supabase Edge Functions will authorize requests and generate short-lived presigned URLs for Flutter uploads and retrieval. Supabase PostgreSQL will store media metadata. Permanent R2 credentials stay on the backend. The backend must verify the uploaded object before registering its metadata.
 
-Approved order is C2 → C4 → C1 → C3. C1 awaits instructions. Pre-release security and reliability verification is pending.
+Approved order is C2 → C4 → C1 → C3. C1 is accepted. C3 is authorized after checkpoint synchronization. Pre-release security and reliability verification is pending.
 
 
 ## C2 development checkpoint
@@ -143,6 +143,21 @@ Only the new C4 sections of supabase/releases/v2_release.sql were applied to zte
 All 23 manual C4 checks passed. The developer confirmed deactivation during active use, protected screen dismissal, blocked access, reactivation and sign-in, assignment removal, role changes, permission updates and restoration, temporary network failure with retry, recovery without forced logout, sign-out and subsequent sign-in. Password recovery and initial setup passed. The assigned manager uploaded images, full-screen viewing worked and an administrator deleted media. Checklist completion succeeded with sufficient evidence and failed below the mandatory three-image minimum. Clients confirmed selection and requested an unlock. An administrator reviewed and approved it.
 
 Checkpoint review confirmed the changed profile returned to its original role and activity. The removed assignment was restored to the same manager. Development has two valid assignments and four active profiles (one administrator, one manager and two clients). The accepted C4 SQL is in v2_release.sql and the baseline is unchanged. Both deployed development functions match local source with JWT checks enabled and the temporary probe removed.
+
+## C1 fast-track implementation — 2026-12-30
+
+Based on accepted C4 commit 5cf3c4ea3202b123b77fe6d1202d73ec9bbd60b7 on devV2. Verified env.dev.json targets zterorjmvxodsebfmygh. Flutter-only changes. No backend operations, SQL, Google Apps Script email contract changes, polling or Realtime.
+
+SitesDashboard owns the data. loadSites refreshes sites and calls refreshSelectionActions. Request versions discard late results. Review and confirmation callbacks refresh selection actions and existing dialog-close reloads remain. Checklist saves update the local list and invalidate older reads. AuthGate still replaces the dashboard on role or assignment changes. Remote changes require existing refresh paths until C3.
+
+Verification — 11 focused Flutter tests passed, including five new badge and filter tests. Dart analysis reported the three existing informational lints. Git diff checks passed. The developer explicitly confirmed all 19 manual C1 acceptance checks passed.
+
+Accepted development flows on compact and desktop layouts
+
+- Administrator — Refresh after a client unlock request. Check the count, open and dismiss review, then approve or reject and verify the count disappears at zero.
+- Manager — Verify the count ignores current filters and excludes completed, unassigned and other managers' sites. Tap to filter to own pending and in-progress sites. Verify checklist completion reduces the count and Filter & sort can reset the list.
+- Client — With sites and an active round, open a draft and save without confirming. Verify the dot persists. Confirm, request unlock and verify no dot during review or after rejection. Refresh after approval to see it again.
+- Repeat refresh during saves and verify the latest result. Change assignment or role, deactivate and sign out to verify C4 clears restricted actions.
 
 ## Mandatory pre-production security and reliability verification — pending
 

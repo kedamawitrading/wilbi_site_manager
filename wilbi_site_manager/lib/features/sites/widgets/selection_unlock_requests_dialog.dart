@@ -7,10 +7,12 @@ import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class SelectionUnlockRequestsDialog extends StatefulWidget {
   final InstallationRoundService roundService;
+  final VoidCallback onReviewed;
 
   const SelectionUnlockRequestsDialog({
     super.key,
     required this.roundService,
+    required this.onReviewed,
   });
 
   @override
@@ -106,6 +108,8 @@ class _SelectionUnlockRequestsDialogState
         decision: approve ? 'approved' : 'rejected',
         reason: reason,
       );
+      if (!mounted) return;
+      widget.onReviewed();
       await loadRequests();
       if (!mounted) return;
       AppFeedback.show(
