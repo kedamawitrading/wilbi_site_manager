@@ -2,6 +2,7 @@ import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 import 'site_photos.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site_checklist.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
@@ -9,12 +10,14 @@ import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
 import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class SiteChecklistPanel extends StatefulWidget {
+  final DashboardUpdates updates;
   final String siteId;
   final bool canEdit;
   final SiteService siteService;
   final ValueChanged<String>? onSaved;
 
   const SiteChecklistPanel({
+    required this.updates,
     super.key,
     required this.siteId,
     required this.canEdit,
@@ -26,7 +29,13 @@ class SiteChecklistPanel extends StatefulWidget {
   State<SiteChecklistPanel> createState() => _SiteChecklistPanelState();
 }
 
-class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
+class _SiteChecklistPanelState extends State<SiteChecklistPanel> with RemoteRefresh<SiteChecklistPanel> {
+  @override
+  bool get holdRefresh => isLoading || isSaving || (checklist != null && savedChecklist?.hasSameValuesAs(checklist!) != true);
+
+  @override
+  Future<void> refreshRemote() => loadChecklist();
+
   SiteChecklist? checklist;
   SiteChecklist? savedChecklist;
   bool isLoading = true;
@@ -36,6 +45,7 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
   @override
   void initState() {
     super.initState();
+    listenFor(widget.updates, {SiteChange.checklist});
     loadChecklist();
   }
 
@@ -69,6 +79,8 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         errorMessage = 'Could not load the installation checklist.';
         isLoading = false;
       });
+    } finally {
+      resumeRefresh();
     }
   }
 
@@ -89,6 +101,7 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         final confirmed = await showPhotos(
           context,
           widget.siteId,
+          widget.updates,
           completing: true,
         );
         if (!mounted) return;
@@ -123,13 +136,16 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         errorMessage = 'Could not save the installation checklist.';
         isSaving = false;
       });
+    } finally {
+      resumeRefresh();
     }
   }
 
   void updateChecklist(SiteChecklist Function(SiteChecklist) update) {
     final current = checklist;
-    if (current == null) return;
+    if (current == null || isLoading || isSaving) return;
     setState(() => checklist = update(current));
+    resumeRefresh();
   }
 
   Widget checklistItem({

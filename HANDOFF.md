@@ -1,4 +1,4 @@
-# WILBI checkpoint • 2026-12-30
+# WILBI checkpoint • 2026-12-31
 
 Read AGENTS.md first. V1 tracks installation work across sites. It is live on Cloudflare Pages (wilbi-site-manager.pages.dev) and in active use. V2 has a tight operational deadline with no confirmed date in this brief.
 
@@ -52,7 +52,7 @@ For the deadline-driven initial release, retain the existing administrator email
 
 - C1 **ACCEPTED** Role-specific dashboard badges.
 - C2 **COMPLETE** Implement media support.
-- C3 **PENDING** Implement server-triggered updates.
+- C3 **ACCEPTED** Private Realtime invalidation.
 - C4 **FUNCTIONALLY ACCEPTED AND COMMITTED** Implement session validation and security hardening.
 
 
@@ -103,7 +103,7 @@ The developer configured wilbi-media-dev with Standard storage and public access
 
 Media objects will stay in private Cloudflare R2 storage. Supabase Edge Functions will authorize requests and generate short-lived presigned URLs for Flutter uploads and retrieval. Supabase PostgreSQL will store media metadata. Permanent R2 credentials stay on the backend. The backend must verify the uploaded object before registering its metadata.
 
-Approved order is C2 → C4 → C1 → C3. C1 is accepted. C3 is authorized after checkpoint synchronization. Pre-release security and reliability verification is pending.
+Approved order is C2 → C4 → C1 → C3. C1 is accepted and synchronized. All 17 development milestones are accepted. Feature development is frozen. Pre-release security and reliability verification is pending.
 
 
 ## C2 development checkpoint
@@ -134,7 +134,7 @@ Only the new C4 sections of supabase/releases/v2_release.sql were applied to zte
 - app_session_valid checks the authenticated subject and session_id against auth.sessions including not_after. app_session_state returns the caller's current profile status and manager assignment IDs. Role helpers require active setup-complete profiles. Own active profile remains readable during setup. complete_initial_password_setup now checks password presence inside PostgreSQL. This establishes presence only and cannot prove a fresh password change for an account that already had a password. Test real invitation and recovery flows before release.
 - The V1 checklist manager comparison could yield NULL on unassigned sites. It now fails closed. V1 basic site and checklist visibility stays intact. Assignment controls manager edits and media. The three-photo minimum remains mandatory on completion transitions.
 - Development site-media v9 and provision-user v8 are ACTIVE with JWT checks enabled. The media function checks current caller authorization before each privileged operation and the service RPC also checks setup status. Removed the temporary R2 probe and raw provisioning error details. Signed URLs can remain usable until expiry or deletion. Supabase sign-out can remove the server session while an issued JWT remains cryptographically valid until expiry. Actual live revocation timing awaits acceptance.
-- Flutter AuthGate owns the auth subscription. Validation runs on startup, auth changes, foreground, browser online, reported access failures and once a minute in the foreground until C3. Requests serialize and coalesce with identity and stale-result checks. A token rejection allows a bounded refresh. Transient validation failures clear protected widgets and offer Retry while retaining Auth. Confirmed loss of access triggers local sign-out. Role or assignment changes dismiss protected dialogs and rebuild the dashboard to clear stale data. main.dart registers the route observer. Auth, dashboard, media, user management and selection dialogs use sanitized feedback and validation signals.
+- Flutter AuthGate owns the auth subscription. Validation runs on startup, auth changes, foreground, browser online, reported access failures and once a minute in the foreground, including after C3. Requests serialize and coalesce with identity and stale-result checks. A token rejection allows a bounded refresh. Transient validation failures clear protected widgets and offer Retry while retaining Auth. Confirmed loss of access triggers local sign-out. Role or assignment changes dismiss protected dialogs and rebuild the dashboard to clear stale data. main.dart registers the route observer. Auth, dashboard, media, user management and selection dialogs use sanitized feedback and validation signals.
 - Automated checks passed for configuration, media diagnostics, rejection signals and guarded route dismissal (six Flutter tests). Dart analysis returned three pre-existing informational lints. Unauthenticated empty HTTP requests to both Edge Functions returned 401.
 - Development rollback tests exercised new-table automatic RLS, API privilege checks, direct write and service RPC denial, rejected anonymous alert access, simulated invalid session, setup gating, inactive access, admin self-protection and two-admin cap, administrator selection restrictions, manager assignment and checklist authorization, media role and assignment changes, site substitution, ticket expiry, limits, duplicate registration, pending deletion, audit and stale registration. Tests used synthetic data and transaction-local identities. All fixture changes rolled back. No existing tables were truncated.
 
@@ -148,7 +148,7 @@ Checkpoint review confirmed the changed profile returned to its original role an
 
 Based on accepted C4 commit 5cf3c4ea3202b123b77fe6d1202d73ec9bbd60b7 on devV2. Verified env.dev.json targets zterorjmvxodsebfmygh. Flutter-only changes. No backend operations, SQL, Google Apps Script email contract changes, polling or Realtime.
 
-SitesDashboard owns the data. loadSites refreshes sites and calls refreshSelectionActions. Request versions discard late results. Review and confirmation callbacks refresh selection actions and existing dialog-close reloads remain. Checklist saves update the local list and invalidate older reads. AuthGate still replaces the dashboard on role or assignment changes. Remote changes require existing refresh paths until C3.
+SitesDashboard owns the data. loadSites refreshes sites and calls refreshSelectionActions. Request versions discard late results. Review and confirmation callbacks refresh selection actions and existing dialog-close reloads remain. Checklist saves update the local list and invalidate older reads. AuthGate still replaces the dashboard on role or assignment changes. C3 reuses these paths for remote changes.
 
 Verification — 11 focused Flutter tests passed, including five new badge and filter tests. Dart analysis reported the three existing informational lints. Git diff checks passed. The developer explicitly confirmed all 19 manual C1 acceptance checks passed.
 
@@ -158,6 +158,31 @@ Accepted development flows on compact and desktop layouts
 - Manager — Verify the count ignores current filters and excludes completed, unassigned and other managers' sites. Tap to filter to own pending and in-progress sites. Verify checklist completion reduces the count and Filter & sort can reset the list.
 - Client — With sites and an active round, open a draft and save without confirming. Verify the dot persists. Confirm, request unlock and verify no dot during review or after rejection. Refresh after approval to see it again.
 - Repeat refresh during saves and verify the latest result. Change assignment or role, deactivate and sign out to verify C4 clears restricted actions.
+
+## C3 accepted — 2026-12-31
+
+C1 was accepted after all 19 developer checks, committed as 603b14d07d9982403969ab3313fad06a2e4d8e63 and pushed only to origin/devV2. Local HEAD, tracking ref and live remote matched and the tree was clean before C3. The developer confirmed all 12 C3 manual checks passed, including authenticated cross-session Realtime delivery without manual browser refresh.
+
+Verified local dev configuration and live MCP target zterorjmvxodsebfmygh. The supabase_realtime publication had no member tables. Managed realtime.messages had RLS enabled and no policies. Rehearsed the appended C3 section of supabase/releases/v2_release.sql in a rollback, then applied only that section to development. Confirmed seven triggers, three policies and no authenticated EXECUTE on public.wilbi_invalidate(). Publication membership, V1 baseline, app grants, Edge Functions and the administrator email contract are unchanged.
+
+- Private Broadcast uses wilbi:<authenticated user UUID>. An active C4 session can join only its own topic. Client broadcast writes are denied. Triggers send a category with no application records, identifiers or URLs in the payload. Realtime adds a message ID. Site, checklist, round and selection statements signal active setup-complete profiles, including managers losing assignments. Unlock signals target admins and the requesting client. Media signals target admins, clients and the assigned manager, including removal via OLD. Profile changes signal the affected identity even after deactivation and notify active admins. Fan-out scales with eligible profiles. No delivery guarantee. Confirm private Broadcast and managed message partitions during release rehearsal.
+- SitesDashboard owns one DashboardUpdates channel per C4 dashboard lifetime. It batches change categories over 300 ms. Join and rejoin invalidate all categories. The SDK handles reconnects, with retry for closed or stalled channels. Existing reads supply site details, derived badges, selection status and admin counts. Open dialogs listen only to relevant categories. Dirty checklist and selection changes defer reload until saved or reverted. Gallery operations defer remote reads while busy. No automatic conflict merge. Deleted sites and access loss can dismiss protected routes.
+- AuthGate still handles foreground, browser online, auth events and 60-second foreground validation. Profile and manager site signals request validation through the C4 path. Role or assignment changes replace the dashboard. The existing C2 gallery refresh remains. No new application polling. Missed non-auth changes may require a successful rejoin or manual refresh.
+
+Verification
+
+- All 16 focused Flutter tests passed, including five C3 tests with simulated channel events, retries, identity changes, disposal, bursts, trailing refreshes and dirty checklist and selection edits. Dart analysis found two existing informational lints. The Flutter web debug build using env.dev.json and its Wasm dry run passed. Git whitespace checks passed.
+- Development WebSocket smoke test joined a disposable public topic and received an error on an anonymous private join. Transactional SQL checks passed for all eight categories, private payloads, manager media routing across deletion and assignment removal, deactivation signals, own-topic access with simulated claims, cross-topic and inactive denial and blocked client sends. Test changes rolled back. The developer subsequently verified authenticated delivery across browser sessions.
+
+Passed on development (12/12) — checklist synchronization, completion and manager badge, assignment changes, selection confirmation, unlock requests, approval, rejection, media updates, dirty edits, authorization changes, reconnect recovery and subscription lifecycle.
+
+1. Keep two independent signed-in sessions visible. Check for a successful private join and incoming Broadcast frames before the corresponding authorized reads. Do not reload the page.
+2. Use administrator and manager sessions. Change assignment and checklist progress, verify status, manager badge and open details. Remove assignment with a gallery open and verify dismissal.
+3. Upload and delete registered media across authorized sessions. Verify gallery updates and removal of an expanded deleted image before the 60-second gallery refresh.
+4. Use client and administrator sessions. Save and confirm selection, request unlock, approve or reject and check the open review, lock and badges. Only approval reopens the draft.
+5. Preserve unsaved checklist and selection edits during another session's changes. Revert or save and verify the deferred read. Exercise rapid consecutive changes.
+6. Change role or deactivate a test account. Verify validation and protected dismissal. Repeat with Realtime blocked to distinguish the 60-second foreground fallback. Restore test access.
+7. Interrupt and restore connectivity, verify missed changes after rejoin, then sign out and in repeatedly. Check one active channel, no stale data or duplicate refresh loop and working manual refresh.
 
 ## Mandatory pre-production security and reliability verification — pending
 

@@ -1,4 +1,5 @@
 import 'package:wilbi_site_manager/features/auth/session_validation.dart';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
@@ -8,11 +9,13 @@ import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
 import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class UserManagementDialog extends StatefulWidget {
+  final DashboardUpdates updates;
   final UserProfile currentProfile;
   final UserService userService;
   final SiteService siteService;
 
   const UserManagementDialog({
+    required this.updates,
     super.key,
     required this.currentProfile,
     required this.userService,
@@ -23,7 +26,13 @@ class UserManagementDialog extends StatefulWidget {
   State<UserManagementDialog> createState() => _UserManagementDialogState();
 }
 
-class _UserManagementDialogState extends State<UserManagementDialog> {
+class _UserManagementDialogState extends State<UserManagementDialog> with RemoteRefresh<UserManagementDialog> {
+  @override
+  bool get holdRefresh => isLoading || savingProfileId != null;
+
+  @override
+  Future<void> refreshRemote() => loadProfiles();
+
   List<UserProfile> profiles = [];
   bool isLoading = true;
   String? errorMessage;
@@ -32,6 +41,7 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
   @override
   void initState() {
     super.initState();
+    listenFor(widget.updates, {SiteChange.users});
     loadProfiles();
   }
 
@@ -64,6 +74,8 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
         errorMessage = 'Could not load user accounts.';
         isLoading = false;
       });
+    } finally {
+      resumeRefresh();
     }
   }
 
@@ -189,6 +201,7 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
       );
     } finally {
       if (mounted) setState(() => savingProfileId = null);
+      resumeRefresh();
     }
   }
 

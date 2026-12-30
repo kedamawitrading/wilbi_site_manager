@@ -2,6 +2,7 @@ import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 /* This module manages dashboard state and displays the UI */
 
 import 'dart:async';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -243,6 +244,38 @@ class _SitesDashboardState extends State<SitesDashboard> {
   void initState() {
     super.initState();
     loadSites();
+    updates.events.listen(handleUpdates);
+    updates.connect(Supabase.instance.client, widget.profile.id);
+  }
+
+  final updates = DashboardUpdates();
+  final openSite = ValueNotifier<Site?>(null);
+
+  @override
+  void dispose() {
+    updates.dispose();
+    openSite.dispose();
+    super.dispose();
+  }
+
+  void handleUpdates(Set<SiteChange> changes) {
+    if (!mounted || Supabase.instance.client.auth.currentUser?.id != widget.profile.id) return;
+    final sitesChanged = changes.contains(SiteChange.sites);
+    final roundsChanged = changes.contains(SiteChange.rounds);
+    if (changes.contains(SiteChange.profile) ||
+        (sitesChanged && widget.profile.role == 'site_manager')) {
+      validationRequests.value++;
+    }
+    if (sitesChanged || roundsChanged || changes.contains(SiteChange.users) ||
+        changes.contains(SiteChange.checklist)) {
+      unawaited(loadSites(includeSelection: false));
+    }
+    if (roundsChanged || changes.contains(SiteChange.selection)) {
+      unawaited(loadSelectionStatus());
+    }
+    if (widget.profile.isAdmin && changes.contains(SiteChange.unlock)) {
+      unawaited(loadUnlockCount());
+    }
   }
 
   List<Site> sites = [];
@@ -614,6 +647,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   showDialog<void>(
                     context: context,
                     builder: (_) => UserManagementDialog(
+                      updates: updates,
                       currentProfile: widget.profile,
                       userService: userService,
                       siteService: siteService,
@@ -654,6 +688,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenWidth = MediaQuery.of(dialogContext).size.width;
         final content = InstallationRoundsDialog(
+          updates: updates,
           roundService: InstallationRoundService(),
         );
         if (screenWidth < 600) {
@@ -676,6 +711,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenSize = MediaQuery.sizeOf(dialogContext);
         final content = InstallationSelectionDialog(
+          updates: updates,
           onConfirmed: refreshSelectionActions,
           roundService: InstallationRoundService(),
           siteService: siteService,
@@ -701,6 +737,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenWidth = MediaQuery.of(dialogContext).size.width;
         final content = SelectionUnlockRequestsDialog(
+          updates: updates,
           onReviewed: refreshSelectionActions,
           roundService: InstallationRoundService(),
         );
@@ -764,60 +801,73 @@ class _SitesDashboardState extends State<SitesDashboard> {
     }
   }
 
-  void showSiteDetails(Site site) {
-    final canEditChecklist =
-        widget.profile.isAdmin ||
-        (widget.profile.role == 'site_manager' &&
-            site.siteManagerId == widget.profile.id);
+  void reconcilePendingRead() {
+    if (!isRefreshing) return;
+    requestVersion++;
+    isRefreshing = false;
+    updates.invalidate(SiteChange.sites);
+  }
 
-    showDialog<void>(
+  Future<void> showSiteDetails(Site original) async {
+    openSite.value = original;
+    await showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        final screenwidth = MediaQuery.of(dialogContext).size.width;
+      builder: (dialogContext) => ValueListenableBuilder<Site?>(
+        valueListenable: openSite,
+        builder: (_, site, child) {
+          if (site == null) return const SizedBox.shrink();
+          final canEditChecklist =
+              widget.profile.isAdmin ||
+              (widget.profile.role == 'site_manager' &&
+              site.siteManagerId == widget.profile.id);
 
-        final detailsView = SiteDetailsView(
-          site: site,
-          canEdit: canEditSites,
-          canViewMedia: canEditChecklist || widget.profile.role == 'client',
-          canEditChecklist: canEditChecklist,
-          showAdminMetadata: widget.profile.isAdmin,
-          siteService: siteService,
-          onChecklistStatusChanged: (status) {
-            if (!mounted) return;
-            setState(() {
-              // A site read started before this save may still be in flight.
-              requestVersion++;
-              isRefreshing = false;
-              sites = sites
-                  .map(
-                    (existingSite) => existingSite.id == site.id
-                        ? existingSite.copyWith(status: status)
-                        : existingSite,
-                  )
-                  .toList();
-            });
-          },
-          onEdit: () {
-            Navigator.pop(dialogContext);
-            openSiteForm(site: site);
-          },
-          onDelete: () => deleteSite(site, dialogContext),
-          onAssignManager: () => assignSiteManager(site, dialogContext),
-          onRemoveManager: () => removeSiteManager(site, dialogContext),
-        );
+          final screenwidth = MediaQuery.of(dialogContext).size.width;
 
-        if (screenwidth < 600) {
-          return Dialog.fullscreen(child: detailsView);
-        }
+          final detailsView = SiteDetailsView(
+            updates: updates,
+            site: site,
+            canEdit: canEditSites,
+            canViewMedia: canEditChecklist || widget.profile.role == 'client',
+            canEditChecklist: canEditChecklist,
+            showAdminMetadata: widget.profile.isAdmin,
+            siteService: siteService,
+            onChecklistStatusChanged: (status) {
+              if (!mounted) return;
+              setState(() {
+                // A site read started before this save may still be in flight.
+                reconcilePendingRead();
+                sites = sites
+                    .map(
+                      (existingSite) => existingSite.id == site.id
+                          ? existingSite.copyWith(status: status)
+                          : existingSite,
+                    )
+                    .toList();
+              });
+            },
+            onEdit: () {
+              Navigator.pop(dialogContext);
+              openSiteForm(site: site);
+            },
+            onDelete: () => deleteSite(site, dialogContext),
+            onAssignManager: () => assignSiteManager(site, dialogContext),
+            onRemoveManager: () => removeSiteManager(site, dialogContext),
+          );
 
-        return Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: detailsView,
-          ),
-        );
-      },
+          if (screenwidth < 600) {
+            return Dialog.fullscreen(child: detailsView);
+          }
+
+          return Dialog(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: detailsView,
+            ),
+          );
+        },
+      ),
     );
+    if (mounted) openSite.value = null;
   }
 
   Future<void> removeSiteManager(Site site, BuildContext detailsContext) async {
@@ -879,6 +929,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         sites = sites
             .map(
               (existingSite) => existingSite.id == updatedSite.id
@@ -1034,6 +1085,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         sites = sites
             .map(
               (existingSite) => existingSite.id == updatedSite.id
@@ -1117,6 +1169,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         sites.removeWhere((existingSite) => existingSite.id == site.id);
       });
       if (detailsContext.mounted) Navigator.pop(detailsContext);
@@ -1138,8 +1191,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
     }
   }
 
-  Future<void> loadSites({bool showRetrySuccess = false}) async {
-    refreshSelectionActions();
+  Future<void> loadSites({
+    bool showRetrySuccess = false,
+    bool includeSelection = true,
+  }) async {
+    if (includeSelection) refreshSelectionActions();
     final currentRequest = ++requestVersion;
 
     if (!mounted) return;
@@ -1167,6 +1223,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
         hasLoadedOnce = true;
         errorMessage = null;
       });
+      final previous = openSite.value;
+      if (previous != null) {
+        final current = result.where((s) => s.id == previous.id).firstOrNull;
+        if (current == null || (widget.profile.role == 'site_manager' &&
+            previous.siteManagerId == widget.profile.id &&
+            current.siteManagerId != widget.profile.id)) {
+          openSite.value = null;
+          sessionRoutes.dismissProtectedRoutes();
+        } else {
+          openSite.value = current;
+        }
+      }
       if (showRetrySuccess) {
         AppFeedback.show(
           context,
@@ -1235,8 +1303,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         if (site == null) {
-          sites = [...sites, savedSite];
+          sites = [...sites.where((s) => s.id != savedSite.id), savedSite];
         } else {
           final index = sites.indexWhere(
             (existingSite) => existingSite.id == savedSite.id,

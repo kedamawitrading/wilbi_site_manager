@@ -61,7 +61,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         if (mounted && !busy) validate();
       },
     );
-    // Bound stale permissions while the dashboard is idle, until C3.
+    // Bound stale permissions while the dashboard is idle, even when Realtime is unavailable.
     timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!busy &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {

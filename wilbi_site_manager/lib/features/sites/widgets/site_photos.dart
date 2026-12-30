@@ -1,5 +1,6 @@
 import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'dart:async';
 
 import 'media_failure.dart';
@@ -26,25 +27,35 @@ class _Photo {
 
 Future<bool> showPhotos(
   BuildContext context,
-  String site, {
+  String site,
+  DashboardUpdates updates, {
   bool completing = false,
 }) async =>
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _Photos(site, completing),
+      builder: (_) => _Photos(site, completing, updates),
     ) ??
     false;
 
 class _Photos extends StatefulWidget {
-  const _Photos(this.site, this.completing);
+  const _Photos(this.site, this.completing, this.updates);
+  final DashboardUpdates updates;
   final String site;
   final bool completing;
   @override
   State<_Photos> createState() => _PhotosState();
 }
 
-class _PhotosState extends State<_Photos> {
+class _PhotosState extends State<_Photos> with RemoteRefresh<_Photos> {
+  @override
+  bool get holdRefresh => busy || denied;
+
+  @override
+  Future<void> refreshRemote() async {
+    await refresh();
+  }
+
   final client = Supabase.instance.client;
   late final user = client.auth.currentUser?.id;
 
@@ -61,6 +72,7 @@ class _PhotosState extends State<_Photos> {
   @override
   void initState() {
     super.initState();
+    listenFor(widget.updates, {SiteChange.media});
     refresh();
     timer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!busy && !denied) refresh();
@@ -190,6 +202,7 @@ class _PhotosState extends State<_Photos> {
       await operation();
     } finally {
       if (mounted) setState(() => busy = false);
+      resumeRefresh();
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:wilbi_site_manager/features/auth/session_validation.dart';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/models/site.dart';
@@ -9,11 +10,13 @@ import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 
 class InstallationSelectionDialog extends StatefulWidget {
+  final DashboardUpdates updates;
   final InstallationRoundService roundService;
   final SiteService siteService;
   final VoidCallback onConfirmed;
 
   const InstallationSelectionDialog({
+    required this.updates,
     super.key,
     required this.roundService,
     required this.siteService,
@@ -26,7 +29,13 @@ class InstallationSelectionDialog extends StatefulWidget {
 }
 
 class _InstallationSelectionDialogState
-    extends State<InstallationSelectionDialog> {
+    extends State<InstallationSelectionDialog> with RemoteRefresh<InstallationSelectionDialog> {
+  @override
+  bool get holdRefresh => isLoading || isSaving || hasChanges;
+
+  @override
+  Future<void> refreshRemote() => loadData();
+
   List<InstallationRound> rounds = [];
   List<Site> sites = [];
   Map<String, String> assignments = {};
@@ -48,6 +57,7 @@ class _InstallationSelectionDialogState
   @override
   void initState() {
     super.initState();
+    listenFor(widget.updates, {SiteChange.sites, SiteChange.rounds, SiteChange.selection, SiteChange.unlock});
     loadData();
   }
 
@@ -95,6 +105,8 @@ class _InstallationSelectionDialogState
         errorMessage = 'Could not load the installation selection.';
         isLoading = false;
       });
+    } finally {
+      resumeRefresh();
     }
   }
 
@@ -113,7 +125,7 @@ class _InstallationSelectionDialogState
   }
 
   Future<void> saveDraft() async {
-    if (isConfirmed || isSaving) return;
+    if (isLoading || isConfirmed || isSaving) return;
     setState(() {
       isSaving = true;
       errorMessage = null;
@@ -125,6 +137,7 @@ class _InstallationSelectionDialogState
         savedAssignments = Map.of(assignments);
         isSaving = false;
       });
+      resumeRefresh();
       AppFeedback.show(
         context,
         'Selection draft saved.',
@@ -137,11 +150,12 @@ class _InstallationSelectionDialogState
         errorMessage = 'Could not save the selection.';
         isSaving = false;
       });
+      resumeRefresh();
     }
   }
 
   Future<void> confirmSelection() async {
-    if (isConfirmed || isSaving) return;
+    if (isLoading || isConfirmed || isSaving) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -158,7 +172,7 @@ class _InstallationSelectionDialogState
         );
       },
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || isLoading || isConfirmed) return;
 
     setState(() {
       isSaving = true;
@@ -177,6 +191,7 @@ class _InstallationSelectionDialogState
         confirmedAt = DateTime.now().toIso8601String();
         isSaving = false;
       });
+      resumeRefresh();
       AppFeedback.show(
         context,
         'Installation selection confirmed.',
@@ -189,6 +204,7 @@ class _InstallationSelectionDialogState
         errorMessage = 'Could not confirm the selection.';
         isSaving = false;
       });
+      resumeRefresh();
     }
   }
 
@@ -209,7 +225,7 @@ class _InstallationSelectionDialogState
         );
       },
     );
-    if (reason == null || !mounted) return;
+    if (reason == null || !mounted || isLoading || !isConfirmed) return;
 
     setState(() {
       isSaving = true;
@@ -224,6 +240,7 @@ class _InstallationSelectionDialogState
         unlockRequested = true;
         isSaving = false;
       });
+      resumeRefresh();
       AppFeedback.show(
         context,
         'Unlock request sent to an administrator.',
@@ -236,10 +253,12 @@ class _InstallationSelectionDialogState
         errorMessage = 'Could not request an unlock.';
         isSaving = false;
       });
+      resumeRefresh();
     }
   }
 
   void setSiteRound(String siteId, String? roundId) {
+    if (!mounted || isLoading || isSaving || isConfirmed) return;
     setState(() {
       if (roundId == null) {
         assignments.remove(siteId);
@@ -247,6 +266,7 @@ class _InstallationSelectionDialogState
         assignments[siteId] = roundId;
       }
     });
+    resumeRefresh();
   }
 
   bool _sameAssignments(Map<String, String> left, Map<String, String> right) {

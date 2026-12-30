@@ -453,3 +453,87 @@ begin;
 revoke truncate, references, trigger, maintain on public.profiles, public.audit_logs,
  public.site_media, public.site_installation_checklists from service_role;
 commit;
+
+-- C3: private Broadcast. No application tables added to any publication.
+-- Apply once after C4. Require the managed Realtime schema and RLS.
+begin;
+do $$
+begin
+ if not exists (select from pg_class where oid='realtime.messages'::regclass
+                and relrowsecurity)
+    or to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null then
+   raise exception 'Private Realtime Broadcast is not configured';
+ end if;
+end $$;
+
+-- Scope the allow policy to the joining user. Restrictive policies also
+-- protect this namespace if unrelated permissive policies exist.
+create policy wilbi_receive on realtime.messages for select to authenticated
+ using (extension='broadcast' and realtime.topic()='wilbi:' || auth.uid()::text
+        and topic=realtime.topic() and public.is_active_user());
+create policy wilbi_private on realtime.messages as restrictive for select to anon, authenticated
+ using (topic not like 'wilbi:%' or
+        (extension='broadcast' and topic=realtime.topic()
+         and topic='wilbi:' || auth.uid()::text and public.is_active_user()));
+create policy wilbi_server_only on realtime.messages as restrictive for insert to anon, authenticated
+ with check (topic not like 'wilbi:%');
+
+-- A category is the whole signal. No record, key, reason or URL is sent.
+-- Sites use statement triggers so bulk selection saves don't fan out per site.
+create function public.wilbi_invalidate() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare
+ kind text := tg_argv[0];
+ affected uuid;
+ manager uuid;
+ recipient uuid;
+begin
+ if kind='profile' then
+   affected := case when tg_op='DELETE' then old.id else new.id end;
+   -- A previously joined socket may need to clear access after revocation.
+   perform realtime.send('{}'::jsonb,'profile','wilbi:' || affected::text,true);
+   kind := 'users';
+ elsif kind='unlock' then
+   affected := case when tg_op='DELETE' then old.requested_by else new.requested_by end;
+ elsif kind='media' then
+   select s.site_manager_id into manager from public.sites s
+    where s.id=case when tg_op='DELETE' then old.site_id else new.site_id end
+      and not s.is_deleted;
+   if not found then return null; end if;
+ end if;
+ for recipient in
+   select p.id from public.profiles p
+   where p.is_active and not p.must_change_password
+     and case kind
+       when 'users' then p.role='admin'
+       when 'unlock' then p.role='admin' or (p.role='client' and p.id=affected)
+       when 'media' then p.role in ('admin','client')
+                         or (p.role='site_manager' and p.id=manager)
+       else true
+     end
+ loop
+   perform realtime.send('{}'::jsonb,kind,'wilbi:' || recipient::text,true);
+ end loop;
+ return null;
+exception when others then
+ -- A transient broadcast failure must not abort a V1/C2 write.
+ raise warning 'WILBI invalidation unavailable (%)',sqlstate;
+ return null;
+end $$;
+revoke all on function public.wilbi_invalidate() from public, anon, authenticated, service_role;
+
+create trigger wilbi_sites after insert or update or delete on public.sites
+ for each statement execute function public.wilbi_invalidate('sites');
+create trigger wilbi_checklist after insert or update or delete on public.site_installation_checklists
+ for each statement execute function public.wilbi_invalidate('checklist');
+create trigger wilbi_rounds after insert or update or delete on public.installation_rounds
+ for each statement execute function public.wilbi_invalidate('rounds');
+create trigger wilbi_selection after insert or update or delete on public.installation_selection
+ for each statement execute function public.wilbi_invalidate('selection');
+create trigger wilbi_unlock after insert or update or delete on public.selection_unlock_requests
+ for each row execute function public.wilbi_invalidate('unlock');
+create trigger wilbi_media after insert or update or delete on public.site_media
+ for each row execute function public.wilbi_invalidate('media');
+create trigger wilbi_profile after insert or update or delete on public.profiles
+ for each row execute function public.wilbi_invalidate('profile');
+commit;

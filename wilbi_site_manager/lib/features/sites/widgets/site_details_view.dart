@@ -1,5 +1,6 @@
 import 'site_photos.dart';
 
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_checklist_panel.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/open_site_map_button.dart';
@@ -7,6 +8,7 @@ import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
 
 class SiteDetailsView extends StatefulWidget {
+  final DashboardUpdates updates;
   final Site site;
   final bool canEdit;
   final bool canEditChecklist, canViewMedia;
@@ -19,6 +21,7 @@ class SiteDetailsView extends StatefulWidget {
   final ValueChanged<String>? onChecklistStatusChanged;
 
   const SiteDetailsView({
+    required this.updates,
     super.key,
     required this.site,
     required this.canEdit,
@@ -49,7 +52,7 @@ class _SiteDetailsViewState extends State<SiteDetailsView> {
   @override
   void didUpdateWidget(covariant SiteDetailsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.site.id != widget.site.id) {
+    if (oldWidget.site != widget.site) {
       currentStatus = widget.site.status;
     }
   }
@@ -112,12 +115,13 @@ class _SiteDetailsViewState extends State<SiteDetailsView> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: () => showPhotos(context, widget.site.id),
+                  onPressed: () => showPhotos(context, widget.site.id, widget.updates),
                   icon: const Icon(Icons.photo_library),
                   label: const Text('Site photographs'),
                 ),
               ),
             SiteChecklistPanel(
+              updates: widget.updates,
               siteId: widget.site.id,
               canEdit: widget.canEditChecklist,
               siteService: widget.siteService,
