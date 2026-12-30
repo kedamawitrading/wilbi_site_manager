@@ -1,3 +1,6 @@
+import 'site_photos.dart';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site_checklist.dart';
 import 'package:wilbi_site_manager/services/site_service.dart';
@@ -79,6 +82,19 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
     });
 
     try {
+      if (current.completedItems == SiteChecklist.totalItems &&
+          savedChecklist?.completedItems != SiteChecklist.totalItems) {
+        final confirmed = await showPhotos(
+          context,
+          widget.siteId,
+          completing: true,
+        );
+        if (!mounted) return;
+        if (!confirmed) {
+          setState(() => isSaving = false);
+          return;
+        }
+      }
       final status = await widget.siteService.updateChecklist(
         widget.siteId,
         current,
@@ -95,9 +111,11 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         'Checklist saved.',
         type: AppFeedbackType.success,
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-
+      if (e is PostgrestException && e.message == 'minimum_images') {
+        AppFeedback.show(context, minimumMessage, type: AppFeedbackType.error);
+      }
       setState(() {
         errorMessage = 'Could not save the installation checklist.';
         isSaving = false;
@@ -128,7 +146,8 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
   @override
   Widget build(BuildContext context) {
     final currentChecklist = checklist;
-    final hasUnsavedChanges = currentChecklist != null &&
+    final hasUnsavedChanges =
+        currentChecklist != null &&
         savedChecklist?.hasSameValuesAs(currentChecklist) != true;
 
     return Column(
@@ -179,9 +198,8 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
               alignment: Alignment.centerRight,
               child: Text(
                 isSaving ? 'Saving changes...' : 'Unsaved changes',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
             ),
           ],
@@ -189,59 +207,69 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
           if (errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: AppAlert(message: errorMessage!),
+              child: AppAlert(
+                message: errorMessage!,
+                action: TextButton(
+                  onPressed: isSaving ? null : saveChecklist,
+                  child: const Text('Retry'),
+                ),
+              ),
             ),
           checklistItem(
             title: 'Old wayfinding sign dismantled',
             value: checklist!.oldWayfindingSignDismantled,
             onChanged: (value) => updateChecklist(
-              (current) => current.copyWith(
-                oldWayfindingSignDismantled: value ?? false,
-              ),
+              (current) =>
+                  current.copyWith(oldWayfindingSignDismantled: value ?? false),
             ),
           ),
           checklistItem(
             title: 'Old lightbox sign dismantled',
             value: checklist!.oldLightboxSignDismantled,
             onChanged: (value) => updateChecklist(
-              (current) => current.copyWith(
-                oldLightboxSignDismantled: value ?? false,
-              ),
+              (current) =>
+                  current.copyWith(oldLightboxSignDismantled: value ?? false),
             ),
           ),
           checklistItem(
             title: 'New wayfinding sign mounted',
             value: checklist!.newWayfindingSignMounted,
             onChanged: (value) => updateChecklist(
-              (current) => current.copyWith(newWayfindingSignMounted: value ?? false),
+              (current) =>
+                  current.copyWith(newWayfindingSignMounted: value ?? false),
             ),
           ),
           checklistItem(
             title: 'New lightbox sign mounted',
             value: checklist!.newLightboxSignMounted,
             onChanged: (value) => updateChecklist(
-              (current) => current.copyWith(newLightboxSignMounted: value ?? false),
+              (current) =>
+                  current.copyWith(newLightboxSignMounted: value ?? false),
             ),
           ),
           checklistItem(
             title: 'Electrical connection tested',
             value: checklist!.electricalConnectionTested,
             onChanged: (value) => updateChecklist(
-              (current) => current.copyWith(electricalConnectionTested: value ?? false),
+              (current) =>
+                  current.copyWith(electricalConnectionTested: value ?? false),
             ),
           ),
           checklistItem(
             title: 'Mounting and fitting tested',
             value: checklist!.mountingFittingTested,
             onChanged: (value) => updateChecklist(
-              (current) => current.copyWith(mountingFittingTested: value ?? false),
+              (current) =>
+                  current.copyWith(mountingFittingTested: value ?? false),
             ),
           ),
           if (widget.canEdit)
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.icon(
-                onPressed: isSaving || savedChecklist?.hasSameValuesAs(checklist!) == true
+                onPressed:
+                    isSaving ||
+                        savedChecklist?.hasSameValuesAs(checklist!) == true
                     ? null
                     : saveChecklist,
                 icon: isSaving

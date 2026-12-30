@@ -7,7 +7,7 @@ Read AGENTS.md first. V1 tracks installation work across sites. It is live on Cl
 devV2 at 9ee28385789db05bb1f4fb352dd3bd7fd677d6b8 tracks origin/devV2. The initial tree was clean. Uncommitted additions are these two root documents and the Flutter project's docs/v1_schema_gaps.md, supabase/baseline/v1_schema.sql, supabase/dev_seed.sql, supabase/releases/v2_release.sql and supabase/functions/provision-user/.gitkeep.
 Develop directly on devV2, created from dev. No V2 feature branches. dev handles stable integration and V1 maintenance. Optional emergency branches start from dev and follow hotfix/* → dev → main. Bring relevant patches into devV2 and reconcile database fixes with development and v2_release.sql. Release via devV2 → dev → main, then resume direct development on dev. Branch switches and Git changes require explicit instructions. Push tested units to personal origin only on instruction. Synchronize company manually. Its main deploys production after backend approval. Preview alone does not isolate the database.
 
-Relative paths below start in wilbi_site_manager/. Production ciigveiceamreqrvngvm matched local env.json, MCP configuration and live URL. MCP used supabase_read_only_user with transaction_read_only on. MCP now targets development zterorjmvxodsebfmygh with write access as postgres. The developer configured the private development R2 bucket. Connectivity testing is pending C2. lib/main.dart and cloudflare-build.sh use compile-time Supabase settings. Local env.dev.json and the default VS Code development launch are configured. Environment variants are ignored. Never use the existing production configuration for development.
+Relative paths below start in wilbi_site_manager/. Production ciigveiceamreqrvngvm matched local env.json, MCP configuration and live URL. MCP used supabase_read_only_user with transaction_read_only on. MCP now targets development zterorjmvxodsebfmygh with write access as postgres. The developer configured the private development R2 bucket. Authenticated media operations passed developer acceptance. lib/main.dart and cloudflare-build.sh use compile-time Supabase settings. Local env.dev.json and the default VS Code development launch are configured. Environment variants are ignored. Never use the existing production configuration for development.
 
 ## V1 and A2
 
@@ -16,7 +16,7 @@ Flutter web uses Supabase Auth, PostgreSQL RLS, RPCs and provision-user. V1 ship
 See lib/services/ and lib/features/sites/sites_dashboard.dart. Auth users own profiles via cascading deletion. enforce_admin_limit serializes the two-admin limit. admin_create_profile, admin_update_profile and complete_initial_password_setup support account lifecycle. Sites reference profiles and installation_rounds. Only clients edit draft selections. Confirmation locks installation_selection until approval of a selection_unlock_requests entry. Preserve transaction locks and audit_logs. Assigned managers use update_site_checklist for status. Each site needs a site_installation_checklists row because the reader calls single(). site_media references sites and uploader profiles.
 
 The catalog baseline includes private wilbi_alerts configuration structure and wilbi_round_alerts. See docs/v1_schema_gaps.md for ACL concerns, exact scope, external administrator email configuration and missing provision-user source. The release file has a header only. A2 organization and capture accepted. Baseline frozen. A5 replayed in dependency order on development. Catalog definitions and effective grants matched except for the platform helper definition described below. Defer native dump unless a material gap emerges.
-High priority before production release (C4): verify and remediate elevated grants including anon TRUNCATE. Production privilege changes require explicit approval. No V2 changes or production writes.
+High priority before production release (C4): verify and remediate elevated grants including anon TRUNCATE. Production privilege changes require explicit approval. C2 SQL applied to development only.
 
 ## Priorities
 
@@ -50,10 +50,10 @@ For the deadline-driven initial release, retain the existing administrator email
 
 **Stage C — V2 development**
 
-- C1 **NEXT** Implement notifications.
-- C2 **PENDING** Implement media support.
+- C1 **PENDING** Implement notifications.
+- C2 **ACCEPTED** Implement media support.
 - C3 **PENDING** Implement server-triggered updates.
-- C4 **PENDING** Implement session validation and security hardening.
+- C4 **NEXT** Implement session validation and security hardening.
 
 
 ## A5 exception and A6 checkpoint
@@ -103,4 +103,29 @@ The developer configured wilbi-media-dev with Standard storage and public access
 
 Media objects will stay in private Cloudflare R2 storage. Supabase Edge Functions will authorize requests and generate short-lived presigned URLs for Flutter uploads and retrieval. Supabase PostgreSQL will store media metadata. Permanent R2 credentials stay on the backend. The backend must verify the uploaded object before registering its metadata.
 
-R2 connectivity and end-to-end upload verification are pending C2 tests. C1 is the next implementation task.
+Approved order is C2 → C4 → C1 → C3. C4 awaits explicit implementation instructions.
+
+
+## C2 development checkpoint
+
+Foundation 89aff259417a3574d4bfd41210028f403d994f0e. The owner approved media first, followed by security, notifications and server-triggered updates. C2 supersedes earlier media proposals.
+
+- supabase/releases/v2_release.sql contains the C2 section applied to development zterorjmvxodsebfmygh. It narrows site_media reads and removes API role TRUNCATE, REFERENCES, TRIGGER and MAINTAIN privileges for anon and authenticated on that table. The service-only media_operation RPC locks the active actor profile then site. media_uploads holds 15-minute authorizations without reserving slots. Expired tickets are pruned on later starts for that site.
+- Completion uses the existing checklist RPC and a trigger on the resulting site status transition. Incomplete saves stay independent of images. New completions require 3 verified registered photographs. Existing completed sites retain status and can receive images. Any completed site with 3 or fewer images blocks further deletion. The existing shared site lock serializes competing changes. Pending deletions immediately stop counting toward completion and occupy capacity until finalized.
+- supabase/functions/site-media/index.ts deployed to development as site-media v3 with Verify JWT on. Administrators can view, upload and delete. Managers can view and upload on currently assigned sites only. Clients can view accessible sites. All require active profiles. The function verifies identity and uses server-side object keys. R2 stays private. PUT URLs expire in 180 seconds and GET URLs in 90 seconds. Previously issued reads can persist until expiry or object removal.
+- A site has 5 image slots shared across uploaders, 10 MiB per compressed upload and 50 MiB total. Browser PUT does not impose a reliable pre-transfer byte ceiling. The server checks declared size, R2 length, bounded bytes and JPEG decode before writing those exact bytes to a unique private final key. The browser can only write temporary keys. Finalization consumes the upload ticket once. A retry resolves the same registered ID. Admin deletion marks the row first, removes the object and then audits and removes the row. Retry pending deletion from the admin gallery after interruption.
+- Configure lifecycle expiration only for temporary/ objects after one day. Never apply this to images/. On an ambiguous final write or database timeout, compare old candidate keys to site_media.storage_key including pending deletions after operations settle before removing confirmed orphans. Automatic cleanup of these ambiguous candidates is pending. Storage keys and permanent credentials stay server-side in the media workflow.
+- Flutter changes cover pubspec.yaml (web), sites_dashboard.dart and widgets/site_details_view.dart, site_checklist_panel.dart, site_photos.dart, media_browser.dart and media_stub.dart. Browser selection/camera, editable previews, sequential progress, retries and gallery share one dialog. Source limits are 32 MiB, 48 MP and 12000 pixels per side. Dimensions are checked after browser decode. Canvas outputs JPEG at quality 0.83 up to 1920 pixels. Other Flutter targets have a stub. The user checks the three perspectives (front and back, front, assembly). No automatic subject verification.
+- Save opens confirmation only when editing into completion. Existing images can be confirmed alone. Failed selections can be reviewed, removed or retried. Previously successful registrations persist through cancellation or checklist failure. AppFeedback handles toasts including the exact minimum message. AppAlert handles interactive decisions and checklist retry.
+- Development rollback tests passed for site assignment, removal of assignment, inactive and client restrictions, manager deletion rejection, grants, size and ticket expiry, incomplete saves, 0–2 image rejection, 3–5 completion, repeated registration, overlapping tickets at capacity, deletion minimum, repeated removal, slot recovery and stale registration. Tests used synthetic metadata inside a rolled-back transaction. They did not transfer real objects or simulate simultaneous network requests. The development Flutter web debug build succeeded. Dart analysis of sites found only the three existing informational lints.
+- Production requires separate private storage, secrets, CORS and the temporary lifecycle rule. Rehearse SQL and coordinate function and frontend activation. The status trigger takes effect at SQL commit. Older V1 sessions can save partial progress but new completion below three will fail until users refresh into the media-capable build. Communicate this interval and verify V1 compatibility before release.
+
+## C2 accepted — 2026-12-30
+
+The developer confirmed live administrator single and multiple uploads, selection and preview, full-screen viewing, deletion, checklist confirmation, rejection below three images, successful completion with sufficient evidence and enforcement of the five-image cap. Assigned site manager upload and completion passed, as did manager deletion and assignment restrictions, client read-only access and hiding unauthorized controls. The mandatory minimum remains three registered images.
+
+R2 returned HTTP 403 SignatureDoesNotMatch on direct signed requests. The developer corrected the development R2 credentials and confirmed live operations. This checkpoint retains the accepted site-media v3 development-only administrator probe on transfer failure. Retire it before release. media_browser.dart and media_failure.dart provide sanitized diagnostics through site_photos.dart and AppAlert. test/media_failure_test.dart covers response filtering and transport classification.
+
+## C4 outstanding verification
+
+C4 has not started. Earlier rollback checks and browser acceptance cover only part of the security matrix. Verify direct API and RPC authorization independently of UI controls, including administrator-only registered deletion, assigned and unassigned managers, client read-only access, inactive accounts and mid-session changes in role or assignment. Test stale responses, signed URL expiry, object substitution and overwrite protection. Exercise actual concurrent upload, deletion and completion requests, interrupted finalization and deletion recovery, upload authorization expiry, temporary lifecycle cleanup and orphan reconciliation. Review elevated database grants including anon TRUNCATE and verify automatic RLS enablement. These checks remain open.

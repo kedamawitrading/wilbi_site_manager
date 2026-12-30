@@ -1,3 +1,5 @@
+import 'site_photos.dart';
+
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_checklist_panel.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/open_site_map_button.dart';
@@ -7,7 +9,7 @@ import 'package:wilbi_site_manager/services/site_service.dart';
 class SiteDetailsView extends StatefulWidget {
   final Site site;
   final bool canEdit;
-  final bool canEditChecklist;
+  final bool canEditChecklist, canViewMedia;
   final bool showAdminMetadata;
   final SiteService siteService;
   final VoidCallback? onEdit;
@@ -21,6 +23,7 @@ class SiteDetailsView extends StatefulWidget {
     required this.site,
     required this.canEdit,
     required this.siteService,
+    this.canViewMedia = false,
     this.canEditChecklist = false,
     this.showAdminMetadata = false,
     this.onEdit,
@@ -105,6 +108,15 @@ class _SiteDetailsViewState extends State<SiteDetailsView> {
               alignment: Alignment.centerLeft,
               child: OpenSiteMapButton(site: widget.site),
             ),
+            if (widget.canViewMedia)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => showPhotos(context, widget.site.id),
+                  icon: const Icon(Icons.photo_library),
+                  label: const Text('Site photographs'),
+                ),
+              ),
             SiteChecklistPanel(
               siteId: widget.site.id,
               canEdit: widget.canEditChecklist,

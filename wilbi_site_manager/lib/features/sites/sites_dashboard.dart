@@ -742,6 +742,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
         final detailsView = SiteDetailsView(
           site: site,
           canEdit: canEditSites,
+          canViewMedia: canEditChecklist || widget.profile.role == 'client',
           canEditChecklist: canEditChecklist,
           showAdminMetadata: widget.profile.isAdmin,
           siteService: siteService,
