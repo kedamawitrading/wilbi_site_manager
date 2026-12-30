@@ -68,70 +68,6 @@ async function verified(key: string, size: number) {
   return data;
 }
 
-// Development only. Use fresh random keys and never return URLs or raw R2 bodies.
-async function probeStorage() {
-  const report: string[] = [];
-  const body = new Uint8Array([87, 73, 76, 66, 73]);
-  for (const mode of ["direct", "presigned"]) {
-    const key = "temporary/" + crypto.randomUUID();
-    const url = objectUrl(key);
-    let stage = mode + " PUT";
-    let written = false;
-    const check = async (response: Response) => {
-      if (!response.ok) {
-        const xml = await response.text();
-        const code = xml.match(/<Code>(AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|RequestTimeTooSkewed|NoSuchBucket|InvalidRequest|ExpiredToken|AuthorizationHeaderMalformed)<\/Code>/)?.[1];
-        const id = response.headers.get("cf-ray");
-        report.push(stage + " " + response.status + " " + (code ?? "rejected") +
-          (id && /^[a-f0-9]{12,32}(-[A-Z]{3})?$/.test(id) ? " " + id : ""));
-        throw new Failure("rejected");
-      }
-      report.push(stage + " " + response.status);
-    };
-    try {
-      const target = mode === "direct" ? url : await signed(key, "PUT");
-      const put = mode === "direct"
-        ? await r2.fetch(url, { method: "PUT", body })
-        : await fetch(target, { method: "PUT", body, redirect: "error" });
-      await check(put);
-      written = true;
-      stage = mode + " HEAD";
-      await check(await r2.fetch(url, { method: "HEAD" }));
-      stage = mode + " GET";
-      const read = await r2.fetch(url);
-      await check(read);
-      const bytes = new Uint8Array(await read.arrayBuffer());
-      if (bytes.length !== body.length || !bytes.every((b,i)=>b===body[i])) {
-        report.push("byte mismatch");
-        break;
-      }
-      if (mode === "presigned") {
-        stage = "OPTIONS";
-        const preflight = await fetch(target, { method: "OPTIONS", headers: {
-          Origin: "http://localhost:62446", "Access-Control-Request-Method": "PUT",
-        }});
-        await check(preflight);
-        if (preflight.headers.get("access-control-allow-origin") !== "http://localhost:62446" ||
-            !preflight.headers.get("access-control-allow-methods")?.includes("PUT")) {
-          report.push("CORS mismatch");
-        }
-      }
-    } catch (error) {
-      if (!(error instanceof Failure)) report.push(stage + " unavailable");
-      break;
-    } finally {
-      stage = mode + " DELETE";
-      try {
-        await check(await r2.fetch(url, {method:"DELETE"}));
-      } catch {
-        if (written) report.push("cleanup unconfirmed");
-        break;
-      }
-    }
-  }
-  return report.join(", ");
-}
-
 export default {
   fetch: withSupabase({ auth: ["user"] }, async (req, ctx) => {
     const reply = (body: unknown) => Response.json(body, {
@@ -143,6 +79,9 @@ export default {
       const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
       if (!token) throw new Failure("denied");
       const { data: { user }, error } = await ctx.supabaseAdmin.auth.getUser(token);
+      if (error && (!error.status || error.status >= 500 || error.status === 429)) {
+        throw new Failure("unavailable");
+      }
       if (error || !user) throw new Failure("denied");
       const actor = user.id;
       if (!actor || typeof site !== "string" || !uuid.test(site) ||
@@ -150,6 +89,10 @@ export default {
         throw new Failure("invalid");
       }
       const rpc = async (operation: string, extra = {}) => {
+        const session = await ctx.supabase.rpc("lock_active_profile_role");
+        if (session.error) {
+          throw new Failure(session.error.code === "42501" ? "denied" : "unavailable");
+        }
         const {data,error} = await ctx.supabaseAdmin.rpc("media_operation", {
           p_actor: actor, p_site: site, p_action: operation, ...extra,
         });
@@ -161,13 +104,6 @@ export default {
         }
         return data;
       };
-      if (action === "diagnose") {
-        if (Deno.env.get("SUPABASE_URL") !== "https://zterorjmvxodsebfmygh.supabase.co" ||
-            bucket !== "wilbi-media-dev" || (await rpc("list")).role !== "admin") {
-          throw new Failure("denied");
-        }
-        return reply({report: await probeStorage()});
-      }
       if (action === "list") {
         const {role,slots,items} = await rpc("list");
         return reply({role,slots,items:await Promise.all(items.map(async (item: {

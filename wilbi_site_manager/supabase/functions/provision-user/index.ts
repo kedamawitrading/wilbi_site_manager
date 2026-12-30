@@ -75,7 +75,7 @@ export default {
 });
 
       if (inviteError || !inviteData.user) {
-        console.error("Invitation failed:", inviteError);
+        console.error("Invitation failed:");
 
         return Response.json(
           { error: "Unable to create user invitation" },
@@ -95,14 +95,14 @@ export default {
         });
 
       if (profileError) {
-        console.error("Profile creation failed:", profileError);
+        console.error("Profile creation failed:");
 
         // 5. Compensate by deleting the Auth user.
         const { error: cleanupError } =
           await ctx.supabaseAdmin.auth.admin.deleteUser(newUserId);
 
         if (cleanupError) {
-          console.error("CRITICAL: Auth cleanup failed:", cleanupError);
+          console.error("CRITICAL: Auth cleanup failed:");
 
           return Response.json(
             {
@@ -127,7 +127,7 @@ export default {
       });
 
     } catch (error) {
-      console.error("Provisioning error:", error);
+      console.error("Provisioning error:");
 
       return Response.json(
         { error: "Unexpected provisioning error" },

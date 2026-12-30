@@ -1,3 +1,4 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/selection_policy_notice.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
@@ -43,9 +44,10 @@ class _SelectionUnlockRequestsDialogState
         isLoading = false;
       });
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not load unlock requests: $error';
+        errorMessage = 'Could not load unlock requests.';
         isLoading = false;
       });
     }
@@ -112,9 +114,10 @@ class _SelectionUnlockRequestsDialogState
         type: approve ? AppFeedbackType.success : AppFeedbackType.warning,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not review unlock request: $error';
+        errorMessage = 'Could not review unlock request.';
         activeRequestId = null;
       });
     }

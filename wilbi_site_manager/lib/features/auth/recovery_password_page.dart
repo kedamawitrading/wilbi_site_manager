@@ -52,11 +52,11 @@ class _RecoveryPasswordPageState extends State<RecoveryPasswordPage> {
       if (!mounted) return;
 
       widget.onRecoveryComplete();
-    } on AuthException catch (error) {
+    } on AuthException {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = error.message;
+        errorMessage = 'Unable to update your password. Please try again.';
         isLoading = false;
       });
     } catch (_) {

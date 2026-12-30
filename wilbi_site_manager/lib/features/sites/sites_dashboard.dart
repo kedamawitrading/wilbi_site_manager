@@ -1,3 +1,4 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 /* This module manages dashboard state and displays the UI */
 
 import 'dart:async';
@@ -318,10 +319,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
     try {
       rounds = await InstallationRoundService().getRounds();
     } catch (error) {
+      checkAccessFailure(error);
       if (mounted) {
         AppFeedback.show(
           context,
-          'Could not load installation rounds: $error',
+          'Could not load installation rounds.',
           type: AppFeedbackType.error,
         );
       }
@@ -384,7 +386,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
       final status = await InstallationRoundService().getSelectionStatus();
       if (!mounted || currentRequest != selectionStatusRequest) return;
       setState(() => selectionStatus = status);
-    } catch (_) {
+    } catch (error) {
+      checkAccessFailure(error);
       if (!mounted || currentRequest != selectionStatusRequest) return;
       setState(() => selectionStatus = null);
     }
@@ -716,15 +719,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(
         context,
-        'Failed to create user: $error',
+        'Failed to create user.',
         type: AppFeedbackType.error,
       );
 
-      debugPrint('User provisioning failed: $error');
     }
   }
 
@@ -788,10 +791,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         includeAdminMetadata: true,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not refresh site assignment: $error',
+        'Could not refresh site assignment.',
         type: AppFeedbackType.error,
       );
       return;
@@ -853,10 +857,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not remove site manager: $error',
+        'Could not remove site manager.',
         type: AppFeedbackType.error,
       );
     }
@@ -871,10 +876,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
           )
           .toList();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not load site managers: $error',
+        'Could not load site managers.',
         type: AppFeedbackType.error,
       );
       return;
@@ -942,10 +948,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         includeAdminMetadata: true,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not refresh site assignment: $error',
+        'Could not refresh site assignment.',
         type: AppFeedbackType.error,
       );
       return;
@@ -1006,10 +1013,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not assign site manager: $error',
+        'Could not assign site manager.',
         type: AppFeedbackType.error,
       );
     }
@@ -1023,10 +1031,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         includeAdminMetadata: true,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not check site before deletion: $error',
+        'Could not check site before deletion.',
         type: AppFeedbackType.error,
       );
       return;
@@ -1081,11 +1090,12 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(
         context,
-        'Could not delete site: $error',
+        'Could not delete site.',
         type: AppFeedbackType.error,
       );
     }
@@ -1128,14 +1138,14 @@ class _SitesDashboardState extends State<SitesDashboard> {
         );
       }
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted || currentRequest != requestVersion) return;
 
       setState(() {
         errorMessage =
-            'Failed to load sites: $error'; // Remove $error on production
+            'Failed to load sites.';
       });
 
-      debugPrint('Failed to load sites: $error');
     } finally {
       if (mounted && currentRequest == requestVersion) {
         setState(() {
@@ -1208,15 +1218,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(
         context,
-        'Failed to save site data: $error',
+        'Failed to save site data.',
         type: AppFeedbackType.error,
       );
 
-      debugPrint('Failed to save site data: $error');
     }
   }
 
@@ -1252,13 +1262,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } on AuthException catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not send password reset link: ${error.message}',
+        'Could not send password reset link.',
         type: AppFeedbackType.error,
       );
-    } catch (_) {
+    } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,

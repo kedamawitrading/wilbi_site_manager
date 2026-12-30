@@ -1,3 +1,4 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/site.dart';
 import 'package:wilbi_site_manager/models/user_profile.dart';
@@ -55,7 +56,8 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
           type: AppFeedbackType.success,
         );
       }
-    } catch (_) {
+    } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       setState(() {
@@ -82,7 +84,8 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
                       site.status != 'completed',
                 )
                 .toList();
-          } catch (_) {
+          } catch (error) {
+            checkAccessFailure(error);
             if (mounted) {
               AppFeedback.show(
                 context,
@@ -175,7 +178,8 @@ class _UserManagementDialogState extends State<UserManagementDialog> {
         isActive ? 'User account activated.' : 'User account deactivated.',
         type: AppFeedbackType.success,
       );
-    } catch (_) {
+    } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(

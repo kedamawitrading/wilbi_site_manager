@@ -1,3 +1,4 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 import 'site_photos.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -60,7 +61,8 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
           type: AppFeedbackType.success,
         );
       }
-    } catch (_) {
+    } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       setState(() {
@@ -112,6 +114,7 @@ class _SiteChecklistPanelState extends State<SiteChecklistPanel> {
         type: AppFeedbackType.success,
       );
     } catch (e) {
+      checkAccessFailure(e);
       if (!mounted) return;
       if (e is PostgrestException && e.message == 'minimum_images') {
         AppFeedback.show(context, minimumMessage, type: AppFeedbackType.error);

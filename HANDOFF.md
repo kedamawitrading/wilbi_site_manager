@@ -4,7 +4,7 @@ Read AGENTS.md first. V1 tracks installation work across sites. It is live on Cl
 
 ## Git and isolation
 
-devV2 at 9ee28385789db05bb1f4fb352dd3bd7fd677d6b8 tracks origin/devV2. The initial tree was clean. Uncommitted additions are these two root documents and the Flutter project's docs/v1_schema_gaps.md, supabase/baseline/v1_schema.sql, supabase/dev_seed.sql, supabase/releases/v2_release.sql and supabase/functions/provision-user/.gitkeep.
+Accepted C2 checkpoint da510c708f7ec5a58b4f2e5183a2a279d095175c on devV2 tracks origin/devV2. C4 is functionally accepted and committed on devV2.
 Develop directly on devV2, created from dev. No V2 feature branches. dev handles stable integration and V1 maintenance. Optional emergency branches start from dev and follow hotfix/* → dev → main. Bring relevant patches into devV2 and reconcile database fixes with development and v2_release.sql. Release via devV2 → dev → main, then resume direct development on dev. Branch switches and Git changes require explicit instructions. Push tested units to personal origin only on instruction. Synchronize company manually. Its main deploys production after backend approval. Preview alone does not isolate the database.
 
 Relative paths below start in wilbi_site_manager/. Production ciigveiceamreqrvngvm matched local env.json, MCP configuration and live URL. MCP used supabase_read_only_user with transaction_read_only on. MCP now targets development zterorjmvxodsebfmygh with write access as postgres. The developer configured the private development R2 bucket. Authenticated media operations passed developer acceptance. lib/main.dart and cloudflare-build.sh use compile-time Supabase settings. Local env.dev.json and the default VS Code development launch are configured. Environment variants are ignored. Never use the existing production configuration for development.
@@ -15,7 +15,7 @@ Flutter web uses Supabase Auth, PostgreSQL RLS, RPCs and provision-user. V1 ship
 
 See lib/services/ and lib/features/sites/sites_dashboard.dart. Auth users own profiles via cascading deletion. enforce_admin_limit serializes the two-admin limit. admin_create_profile, admin_update_profile and complete_initial_password_setup support account lifecycle. Sites reference profiles and installation_rounds. Only clients edit draft selections. Confirmation locks installation_selection until approval of a selection_unlock_requests entry. Preserve transaction locks and audit_logs. Assigned managers use update_site_checklist for status. Each site needs a site_installation_checklists row because the reader calls single(). site_media references sites and uploader profiles.
 
-The catalog baseline includes private wilbi_alerts configuration structure and wilbi_round_alerts. See docs/v1_schema_gaps.md for ACL concerns, exact scope, external administrator email configuration and missing provision-user source. The release file has a header only. A2 organization and capture accepted. Baseline frozen. A5 replayed in dependency order on development. Catalog definitions and effective grants matched except for the platform helper definition described below. Defer native dump unless a material gap emerges.
+The catalog baseline includes private wilbi_alerts configuration structure and wilbi_round_alerts. See docs/v1_schema_gaps.md for ACL concerns, exact scope, external administrator email configuration and missing provision-user source. The release file contains C2 and C4 SQL. A2 organization and capture accepted. Baseline frozen. A5 replayed in dependency order on development. Catalog definitions and effective grants matched except for the platform helper definition described below. Defer native dump unless a material gap emerges.
 High priority before production release (C4): verify and remediate elevated grants including anon TRUNCATE. Production privilege changes require explicit approval. C2 SQL applied to development only.
 
 ## Priorities
@@ -50,10 +50,10 @@ For the deadline-driven initial release, retain the existing administrator email
 
 **Stage C — V2 development**
 
-- C1 **PENDING** Implement notifications.
-- C2 **ACCEPTED** Implement media support.
+- C1 **NEXT** Implement notifications.
+- C2 **COMPLETE** Implement media support.
 - C3 **PENDING** Implement server-triggered updates.
-- C4 **NEXT** Implement session validation and security hardening.
+- C4 **FUNCTIONALLY ACCEPTED AND COMMITTED** Implement session validation and security hardening.
 
 
 ## A5 exception and A6 checkpoint
@@ -103,7 +103,7 @@ The developer configured wilbi-media-dev with Standard storage and public access
 
 Media objects will stay in private Cloudflare R2 storage. Supabase Edge Functions will authorize requests and generate short-lived presigned URLs for Flutter uploads and retrieval. Supabase PostgreSQL will store media metadata. Permanent R2 credentials stay on the backend. The backend must verify the uploaded object before registering its metadata.
 
-Approved order is C2 → C4 → C1 → C3. C4 awaits explicit implementation instructions.
+Approved order is C2 → C4 → C1 → C3. C1 awaits instructions. Pre-release security and reliability verification is pending.
 
 
 ## C2 development checkpoint
@@ -124,8 +124,32 @@ Foundation 89aff259417a3574d4bfd41210028f403d994f0e. The owner approved media fi
 
 The developer confirmed live administrator single and multiple uploads, selection and preview, full-screen viewing, deletion, checklist confirmation, rejection below three images, successful completion with sufficient evidence and enforcement of the five-image cap. Assigned site manager upload and completion passed, as did manager deletion and assignment restrictions, client read-only access and hiding unauthorized controls. The mandatory minimum remains three registered images.
 
-R2 returned HTTP 403 SignatureDoesNotMatch on direct signed requests. The developer corrected the development R2 credentials and confirmed live operations. This checkpoint retains the accepted site-media v3 development-only administrator probe on transfer failure. Retire it before release. media_browser.dart and media_failure.dart provide sanitized diagnostics through site_photos.dart and AppAlert. test/media_failure_test.dart covers response filtering and transport classification.
+R2 returned HTTP 403 SignatureDoesNotMatch on direct signed requests. The developer corrected the development R2 credentials and confirmed live operations. C4 retired the temporary administrator diagnostic after remediation. media_browser.dart and media_failure.dart provide sanitized diagnostics through site_photos.dart and AppAlert. test/media_failure_test.dart covers response filtering and transport classification.
 
-## C4 outstanding verification
+## C4 security and sessions — accepted
 
-C4 has not started. Earlier rollback checks and browser acceptance cover only part of the security matrix. Verify direct API and RPC authorization independently of UI controls, including administrator-only registered deletion, assigned and unassigned managers, client read-only access, inactive accounts and mid-session changes in role or assignment. Test stale responses, signed URL expiry, object substitution and overwrite protection. Exercise actual concurrent upload, deletion and completion requests, interrupted finalization and deletion recovery, upload authorization expiry, temporary lifecycle cleanup and orphan reconciliation. Review elevated database grants including anon TRUNCATE and verify automatic RLS enablement. These checks remain open.
+Only the new C4 sections of supabase/releases/v2_release.sql were applied to zterorjmvxodsebfmygh. The frozen baseline is intact.
+
+- Development catalog review found anonymous and authenticated TRUNCATE, REFERENCES, TRIGGER and MAINTAIN on profiles and audit_logs. RLS does not cover TRUNCATE or REFERENCES. No app operation exposes arbitrary SQL or requires those grants. Removed them and their postgres public-table defaults for these two roles. Removed those four privileges from service_role on profiles, audit_logs, site_media and site_installation_checklists. Retained media_operation execution for service_role and managed role defaults. Revoked PUBLIC execution on two application trigger functions. The platform RLS helper stays intact. Application definer functions use empty search paths. Private notification configuration is owner-only with no API schema access. The token-gated notification RPC retains its existing anonymous execute grant.
+- app_session_valid checks the authenticated subject and session_id against auth.sessions including not_after. app_session_state returns the caller's current profile status and manager assignment IDs. Role helpers require active setup-complete profiles. Own active profile remains readable during setup. complete_initial_password_setup now checks password presence inside PostgreSQL. This establishes presence only and cannot prove a fresh password change for an account that already had a password. Test real invitation and recovery flows before release.
+- The V1 checklist manager comparison could yield NULL on unassigned sites. It now fails closed. V1 basic site and checklist visibility stays intact. Assignment controls manager edits and media. The three-photo minimum remains mandatory on completion transitions.
+- Development site-media v9 and provision-user v8 are ACTIVE with JWT checks enabled. The media function checks current caller authorization before each privileged operation and the service RPC also checks setup status. Removed the temporary R2 probe and raw provisioning error details. Signed URLs can remain usable until expiry or deletion. Supabase sign-out can remove the server session while an issued JWT remains cryptographically valid until expiry. Actual live revocation timing awaits acceptance.
+- Flutter AuthGate owns the auth subscription. Validation runs on startup, auth changes, foreground, browser online, reported access failures and once a minute in the foreground until C3. Requests serialize and coalesce with identity and stale-result checks. A token rejection allows a bounded refresh. Transient validation failures clear protected widgets and offer Retry while retaining Auth. Confirmed loss of access triggers local sign-out. Role or assignment changes dismiss protected dialogs and rebuild the dashboard to clear stale data. main.dart registers the route observer. Auth, dashboard, media, user management and selection dialogs use sanitized feedback and validation signals.
+- Automated checks passed for configuration, media diagnostics, rejection signals and guarded route dismissal (six Flutter tests). Dart analysis returned three pre-existing informational lints. Unauthenticated empty HTTP requests to both Edge Functions returned 401.
+- Development rollback tests exercised new-table automatic RLS, API privilege checks, direct write and service RPC denial, rejected anonymous alert access, simulated invalid session, setup gating, inactive access, admin self-protection and two-admin cap, administrator selection restrictions, manager assignment and checklist authorization, media role and assignment changes, site substitution, ticket expiry, limits, duplicate registration, pending deletion, audit and stale registration. Tests used synthetic data and transaction-local identities. All fixture changes rolled back. No existing tables were truncated.
+
+### Developer acceptance
+
+All 23 manual C4 checks passed. The developer confirmed deactivation during active use, protected screen dismissal, blocked access, reactivation and sign-in, assignment removal, role changes, permission updates and restoration, temporary network failure with retry, recovery without forced logout, sign-out and subsequent sign-in. Password recovery and initial setup passed. The assigned manager uploaded images, full-screen viewing worked and an administrator deleted media. Checklist completion succeeded with sufficient evidence and failed below the mandatory three-image minimum. Clients confirmed selection and requested an unlock. An administrator reviewed and approved it.
+
+Checkpoint review confirmed the changed profile returned to its original role and activity. The removed assignment was restored to the same manager. Development has two valid assignments and four active profiles (one administrator, one manager and two clients). The accepted C4 SQL is in v2_release.sql and the baseline is unchanged. Both deployed development functions match local source with JWT checks enabled and the temporary probe removed.
+
+## Mandatory pre-production security and reliability verification — pending
+
+- R1 — Genuine concurrency. Prior attempts ran sequentially. Race authorization, registration, deletion and completion from separate clients. Check shared five-image capacity, three-image minimum and audit consistency. Upload tickets reserve no slots.
+- R2 — Presigned URLs. Verify PUT reuse cannot overwrite registered objects, expired authorization cannot register media and stale finalization cannot restore deleted media. Document GET and PUT lifetime limits and residual access until expiry or deletion.
+- R3 — Interrupted deletion and orphan reconciliation. Retry interrupted administrator deletion and check expired ticket cleanup and the one-day temporary/ lifecycle. Simulate an uncertain final registration. Pause transfers for that site, wait for requests and tickets to settle, then compare candidate images/ keys twice with all site_media rows including pending deletion. Preserve ambiguous or referenced objects. Remove only confirmed orphans with approval. Never expire images/ automatically.
+- R4 — Password setup. Password presence alone cannot establish a fresh change for an existing password. Determine whether mandatory setup can be bypassed and resolve confirmed defects before release.
+- R5 — Session expiration and revocation. Independently exercise expired access JWTs, allowed refresh, invalid and revoked refresh tokens, and protected operations following deactivation. Document residual JWT and presigned URL lifetimes. Ordinary recovery and sign-out passed separately.
+
+Rehearse SQL and verify Auth schema and session claims before production. Coordinate SQL, functions and frontend activation. Preserve notification isolation and verify external mail delivery at release.

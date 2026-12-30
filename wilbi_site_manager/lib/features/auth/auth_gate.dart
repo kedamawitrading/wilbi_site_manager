@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'session_validation.dart';
+import '../../ui/widgets/app_feedback.dart';
+import 'network_stub.dart' if (dart.library.js_interop) 'network_web.dart';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -24,171 +28,238 @@ class AuthGate extends StatefulWidget {
   State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
-  final supabase = Supabase.instance.client;
-  bool isPasswordRecovery = false;
-
-  StreamSubscription<AuthState>? authSubscription;
-
+class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
+  final auth = Supabase.instance.client.auth;
+  late final StreamSubscription<AuthState> events;
+  late final StreamSubscription<void> connectivity;
+  late final Timer timer;
   UserProfile? profile;
-  bool isLoading = true;
-  String? errorMessage;
-
-  int requestVersion = 0;
+  String? assignments, errorMessage, identity;
+  bool recovery = false, busy = false, queued = false, retryable = false;
+  bool refreshing = false;
+  int version = 0, dashboardVersion = 0;
 
   @override
   void initState() {
     super.initState();
-
-    authSubscription = supabase.auth.onAuthStateChange.listen((data) {
-      if (data.event == AuthChangeEvent.passwordRecovery) {
-        if (mounted) {
-          setState(() {
-            isPasswordRecovery = true;
-          });
+    WidgetsBinding.instance.addObserver(this);
+    validationRequests.addListener(validate);
+    connectivity = onlineEvents().listen((_) => validate());
+    events = auth.onAuthStateChange.listen(
+      (event) {
+        if (!mounted) return;
+        if (event.event == AuthChangeEvent.tokenRefreshed && refreshing) return;
+        if (event.event == AuthChangeEvent.initialSession &&
+            identity == event.session?.user.id) {
+          return;
         }
+        if (event.event == AuthChangeEvent.passwordRecovery) recovery = true;
+        if (event.event == AuthChangeEvent.signedOut) recovery = false;
+        validate();
+      },
+      onError: (Object error) {
+        if (mounted && !busy) validate();
+      },
+    );
+    // Bound stale permissions while the dashboard is idle, until C3.
+    timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!busy &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        validate();
       }
-
-      if (data.event == AuthChangeEvent.signedOut) {
-        if (mounted) {
-          setState(() {
-            isPasswordRecovery = false;
-          });
-        }
-      }
-
-      handleSession(data.session);
     });
+    validate();
   }
 
-  Future<void> handleSession(Session? session) async {
-    final currentRequest = ++requestVersion;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) validate();
+  }
 
-    if (session == null) {
-      if (!mounted) return;
+  void clearAccess() {
+    profile = null;
+    assignments = null;
+    dashboardVersion++;
+    sessionRoutes.dismissProtectedRoutes();
+  }
 
-      setState(() {
-        profile = null;
-        isLoading = false;
-
-        errorMessage = null;
-      });
-
+  void validate() {
+    if (!mounted) return;
+    final id = auth.currentUser?.id;
+    if (identity != id || id == null) {
+      version++;
+      queued = false;
+      clearAccess();
+      identity = id;
+      errorMessage = null;
+      retryable = false;
+      if (id == null) recovery = false;
+      setState(() {});
+    }
+    if (id == null) return;
+    if (busy) {
+      queued = true;
       return;
     }
+    unawaited(check(id));
+  }
 
-    if (!mounted) return;
+  Future<Map<String, dynamic>> readState() async {
+    final data = await Supabase.instance.client
+        .rpc('app_session_state')
+        .timeout(const Duration(seconds: 12));
+    return data as Map<String, dynamic>;
+  }
 
-    setState(() {
-      isLoading = true;
-      errorMessage = null;
-    });
-
+  Future<void> check(String id) async {
+    busy = true;
+    final current = version;
+    bool valid() => mounted && version == current && auth.currentUser?.id == id;
     try {
-      final data = await supabase
-          .from('profiles')
-          .select('id, full_name, role, is_active, must_change_password')
-          .eq('id', session.user.id)
-          .maybeSingle();
-
-      if (!mounted || currentRequest != requestVersion) return;
-
-      if (data == null) {
-        setState(() {
-          profile = null;
-          isLoading = false;
-          errorMessage = 'Your user profile could not be found.';
-        });
+      Map<String, dynamic> data;
+      try {
+        data = await readState();
+      } on PostgrestException catch (e) {
+        if (!valid() || !['PGRST301', 'PGRST303'].contains(e.code)) rethrow;
+        refreshing = true;
+        try {
+          await auth.refreshSession().timeout(const Duration(seconds: 12));
+        } finally {
+          refreshing = false;
+        }
+        if (!valid()) return;
+        data = await readState();
+      }
+      if (!valid() || queued) return;
+      if (data['state'] != 'active') {
+        final message = switch (data['state']) {
+          'inactive' => 'Your account has been deactivated.',
+          'expired' => 'Your session has expired. Sign in again.',
+          _ => 'Your account has no application profile.',
+        };
+        await endSession(message);
         return;
       }
-
-      final loadedProfile = UserProfile.fromMap(data);
-
-      if (!loadedProfile.isActive) {
-        setState(() {
-          profile = null;
-          isLoading = false;
-          errorMessage = 'Your account is currently inactive.';
-        });
-        return;
-      }
-
+      final next = UserProfile.fromMap(data);
+      if (next.id != id) throw StateError('Account changed');
+      final sites = data['assignments']?.toString();
+      final changed =
+          profile != null &&
+          (profile!.role != next.role ||
+              profile!.mustChangePassword != next.mustChangePassword ||
+              assignments != sites);
+      if (changed || recovery) clearAccess();
       setState(() {
-        profile = loadedProfile;
-        isLoading = false;
+        profile = next;
+        assignments = sites;
         errorMessage = null;
+        retryable = false;
       });
-    } catch (_) {
-      if (!mounted || currentRequest != requestVersion) return;
+      if (mounted && changed && !recovery && !next.mustChangePassword) {
+        AppFeedback.show(
+          context,
+          'Your access has changed. Dashboard refreshed.',
+        );
+      }
+    } catch (e) {
+      if (!valid() || queued) return;
+      if ((e is PostgrestException &&
+              ['PGRST301', 'PGRST303'].contains(e.code)) ||
+          e is AuthException &&
+              (['400', '401', '403'].contains(e.statusCode) ||
+                  [
+                    'refresh_token_not_found',
+                    'refresh_token_already_used',
+                    'session_not_found',
+                  ].contains(e.code))) {
+        await endSession('Your session has expired. Sign in again.');
+      } else {
+        clearAccess();
+        setState(() {
+          retryable = true;
+          errorMessage =
+              'Unable to verify access. Check your connection and retry.';
+        });
+      }
+    } finally {
+      busy = false;
+      if (mounted && queued) {
+        queued = false;
+        validate();
+      }
+    }
+  }
 
-      setState(() {
-        profile = null;
-        isLoading = false;
-        errorMessage = 'Unable to load your user profile.';
-      });
+  Future<void> endSession(String message) async {
+    clearAccess();
+    recovery = false;
+    setState(() {
+      errorMessage = message;
+      retryable = false;
+    });
+    AppFeedback.show(context, message, type: AppFeedbackType.warning);
+    try {
+      await auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // Local access remains blocked if the server cannot be reached.
     }
   }
 
   @override
   void dispose() {
-    authSubscription?.cancel();
+    version++;
+    WidgetsBinding.instance.removeObserver(this);
+    validationRequests.removeListener(validate);
+    timer.cancel();
+    connectivity.cancel();
+    events.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (isPasswordRecovery) {
-      return RecoveryPasswordPage(
-        onRecoveryComplete: () {
-          setState(() {
-            isPasswordRecovery = false;
-          });
-
-          handleSession(supabase.auth.currentSession);
-        },
-      );
-    }
-    if (isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (profile != null) {
-      if (profile!.mustChangePassword) {
-        return SetPasswordPage(
-          onSetupComplete: () {
-            handleSession(supabase.auth.currentSession);
-          },
-        );
-      }
-
-      return SitesDashboard(
-        profile: profile!,
-        themeMode: widget.themeMode,
-        onThemeModeChanged: widget.onThemeModeChanged,
-      );
-    }
     if (errorMessage != null) {
       return Scaffold(
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppAlert(message: errorMessage!, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () async {
-                    await supabase.auth.signOut();
-                  },
-                  child: const Text('Return to Login'),
-                ),
-              ],
+            child: AppAlert(
+              message: errorMessage!,
+              action: Wrap(
+                children: [
+                  if (retryable)
+                    TextButton(onPressed: validate, child: const Text('Retry')),
+                  TextButton(
+                    onPressed: () => auth.signOut(scope: SignOutScope.local),
+                    child: const Text('Return to login'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
-
-    return const LoginPage();
+    if (identity == null) return const LoginPage();
+    if (profile == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (recovery) {
+      return RecoveryPasswordPage(
+        onRecoveryComplete: () {
+          setState(() => recovery = false);
+          validate();
+        },
+      );
+    }
+    if (profile!.mustChangePassword) {
+      return SetPasswordPage(onSetupComplete: validate);
+    }
+    return SitesDashboard(
+      key: ValueKey(dashboardVersion),
+      profile: profile!,
+      themeMode: widget.themeMode,
+      onThemeModeChanged: widget.onThemeModeChanged,
+    );
   }
 }

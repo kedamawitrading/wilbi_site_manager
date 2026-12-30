@@ -1,3 +1,5 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
+
 import 'dart:async';
 
 import 'media_failure.dart';
@@ -45,7 +47,7 @@ class _Photos extends StatefulWidget {
 class _PhotosState extends State<_Photos> {
   final client = Supabase.instance.client;
   late final user = client.auth.currentUser?.id;
-  late final StreamSubscription<AuthState> auth;
+
   final pending = <_Photo>[];
   List<Map<String, dynamic>> items = [];
   int slots = 0, generation = 0;
@@ -59,9 +61,6 @@ class _PhotosState extends State<_Photos> {
   @override
   void initState() {
     super.initState();
-    auth = client.auth.onAuthStateChange.listen((e) {
-      if (e.session?.user.id != user) revoke();
-    });
     refresh();
     timer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!busy && !denied) refresh();
@@ -71,12 +70,13 @@ class _PhotosState extends State<_Photos> {
   @override
   void dispose() {
     timer?.cancel();
-    auth.cancel();
+
     super.dispose();
   }
 
   void revoke() {
     if (!mounted || denied) return;
+    checkAccessFailure('denied');
     generation++;
     setState(() {
       denied = true;
@@ -284,7 +284,7 @@ class _PhotosState extends State<_Photos> {
       return;
     }
     int successes = 0;
-    bool probed = false;
+
     while (pending.isNotEmpty && mounted && !denied) {
       final photo = pending.first;
       setState(() {
@@ -304,20 +304,7 @@ class _PhotosState extends State<_Photos> {
             ? e.message
             : '$stage POST failed${e is FunctionException ? " (HTTP ${e.status})" : ""}.';
         final retryable = e is! TransferFailure || e.retryable;
-        var report = '';
         setState(() => photo.state = 'Failed');
-        if (e is TransferFailure &&
-            !probed &&
-            role == 'admin' &&
-            const String.fromEnvironment('APP_ENV') == 'development') {
-          probed = true;
-          try {
-            final result = await call('diagnose');
-            report = '\nStorage check: ${result["report"]}';
-          } catch (_) {
-            report = '\nStorage check unavailable.';
-          }
-        }
         if (!await refresh()) return;
         if (!pending.contains(photo)) {
           successes++;
@@ -332,7 +319,7 @@ class _PhotosState extends State<_Photos> {
           return;
         }
         if (await ask(
-          'Image $index · $detail ${retryable ? "Retry available." : "Check configuration before retrying."}$report\n$count registered, ${pending.length} still pending.',
+          'Image $index · $detail ${retryable ? "Retry available." : "Check configuration before retrying."}\n$count registered, ${pending.length} still pending.',
           'Retry',
           cancel: 'Review',
         )) {

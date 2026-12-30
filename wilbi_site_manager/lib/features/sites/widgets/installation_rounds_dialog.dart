@@ -1,3 +1,4 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
@@ -61,9 +62,10 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
         );
       }
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not load installation rounds: $error';
+        errorMessage = 'Could not load installation rounds.';
         isLoading = false;
       });
     }
@@ -102,10 +104,11 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       );
       await loadConfiguration();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not create round: $error',
+        'Could not create round.',
         type: AppFeedbackType.error,
       );
     }
@@ -142,10 +145,11 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       );
       await loadConfiguration();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not update round: $error',
+        'Could not update round.',
         type: AppFeedbackType.error,
       );
     }
@@ -175,10 +179,11 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       await widget.roundService.deactivateRound(round.id);
       await loadConfiguration();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not deactivate round: $error',
+        'Could not deactivate round.',
         type: AppFeedbackType.error,
       );
     }

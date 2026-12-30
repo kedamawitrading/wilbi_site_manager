@@ -1,3 +1,4 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/models/site.dart';
@@ -86,9 +87,10 @@ class _InstallationSelectionDialogState
         );
       }
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not load the installation selection: $error';
+        errorMessage = 'Could not load the installation selection.';
         isLoading = false;
       });
     }
@@ -127,9 +129,10 @@ class _InstallationSelectionDialogState
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not save the selection: $error';
+        errorMessage = 'Could not save the selection.';
         isSaving = false;
       });
     }
@@ -177,9 +180,10 @@ class _InstallationSelectionDialogState
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not confirm the selection: $error';
+        errorMessage = 'Could not confirm the selection.';
         isSaving = false;
       });
     }
@@ -223,9 +227,10 @@ class _InstallationSelectionDialogState
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not request an unlock: $error';
+        errorMessage = 'Could not request an unlock.';
         isSaving = false;
       });
     }

@@ -1,3 +1,4 @@
+import 'features/auth/session_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -176,6 +177,7 @@ class _WilbiAppState extends State<WilbiApp> {
                 child: child,
               )
             : null,
+        navigatorObservers: [sessionRoutes],
         home: AuthGate(
           themeMode: themeMode,
           onThemeModeChanged: updateThemeMode,

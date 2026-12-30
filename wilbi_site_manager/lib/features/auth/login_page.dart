@@ -43,11 +43,11 @@ class _LoginPageState extends State<LoginPage> {
       );
 
       // AuthGate observes the new Supabase session.
-    } on AuthException catch (error) {
+    } on AuthException {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = error.message;
+        errorMessage = 'Unable to sign in. Check your email and password.';
       });
     } catch (_) {
       if (!mounted) return;
@@ -97,11 +97,11 @@ class _LoginPageState extends State<LoginPage> {
         errorMessage = 'If an account exists for this email, a password reset link will been sent. Please check your inbox or spam folder.';
         isRecoveryNotice = true;
       });
-    } on AuthException catch (error) {
+    } on AuthException {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = error.message;
+        errorMessage = 'Unable to request password recovery. Please try again.';
       });
     } catch (_) {
       if (!mounted) return;
