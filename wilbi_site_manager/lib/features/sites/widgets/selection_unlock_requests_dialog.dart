@@ -1,3 +1,5 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/selection_policy_notice.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
@@ -5,11 +7,15 @@ import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
 import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class SelectionUnlockRequestsDialog extends StatefulWidget {
+  final DashboardUpdates updates;
   final InstallationRoundService roundService;
+  final VoidCallback onReviewed;
 
   const SelectionUnlockRequestsDialog({
+    required this.updates,
     super.key,
     required this.roundService,
+    required this.onReviewed,
   });
 
   @override
@@ -18,7 +24,13 @@ class SelectionUnlockRequestsDialog extends StatefulWidget {
 }
 
 class _SelectionUnlockRequestsDialogState
-    extends State<SelectionUnlockRequestsDialog> {
+    extends State<SelectionUnlockRequestsDialog> with RemoteRefresh<SelectionUnlockRequestsDialog> {
+  @override
+  bool get holdRefresh => isLoading || activeRequestId != null;
+
+  @override
+  Future<void> refreshRemote() => loadRequests();
+
   List<Map<String, dynamic>> requests = [];
   bool isLoading = true;
   String? errorMessage;
@@ -27,6 +39,7 @@ class _SelectionUnlockRequestsDialogState
   @override
   void initState() {
     super.initState();
+    listenFor(widget.updates, {SiteChange.unlock});
     loadRequests();
   }
 
@@ -43,11 +56,14 @@ class _SelectionUnlockRequestsDialogState
         isLoading = false;
       });
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not load unlock requests: $error';
+        errorMessage = 'Could not load unlock requests.';
         isLoading = false;
       });
+    } finally {
+      resumeRefresh();
     }
   }
 
@@ -73,7 +89,7 @@ class _SelectionUnlockRequestsDialogState
               );
             },
           );
-    if (!approve && reason == null) return;
+    if (!mounted || (!approve && reason == null)) return;
 
     if (approve) {
       final confirmed = await showDialog<bool>(
@@ -104,6 +120,9 @@ class _SelectionUnlockRequestsDialogState
         decision: approve ? 'approved' : 'rejected',
         reason: reason,
       );
+      if (!mounted) return;
+      activeRequestId = null;
+      widget.onReviewed();
       await loadRequests();
       if (!mounted) return;
       AppFeedback.show(
@@ -112,11 +131,13 @@ class _SelectionUnlockRequestsDialogState
         type: approve ? AppFeedbackType.success : AppFeedbackType.warning,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       setState(() {
-        errorMessage = 'Could not review unlock request: $error';
+        errorMessage = 'Could not review unlock request.';
         activeRequestId = null;
       });
+      resumeRefresh();
     }
   }
 

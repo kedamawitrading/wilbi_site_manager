@@ -1,11 +1,14 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
 /* This module manages dashboard state and displays the UI */
 
 import 'dart:async';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_details_view.dart';
+import 'package:wilbi_site_manager/features/sites/widgets/dashboard_action_badge.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_form.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_tile.dart';
 import 'package:wilbi_site_manager/features/sites/widgets/site_list_controls_dialog.dart';
@@ -241,6 +244,38 @@ class _SitesDashboardState extends State<SitesDashboard> {
   void initState() {
     super.initState();
     loadSites();
+    updates.events.listen(handleUpdates);
+    updates.connect(Supabase.instance.client, widget.profile.id);
+  }
+
+  final updates = DashboardUpdates();
+  final openSite = ValueNotifier<Site?>(null);
+
+  @override
+  void dispose() {
+    updates.dispose();
+    openSite.dispose();
+    super.dispose();
+  }
+
+  void handleUpdates(Set<SiteChange> changes) {
+    if (!mounted || Supabase.instance.client.auth.currentUser?.id != widget.profile.id) return;
+    final sitesChanged = changes.contains(SiteChange.sites);
+    final roundsChanged = changes.contains(SiteChange.rounds);
+    if (changes.contains(SiteChange.profile) ||
+        (sitesChanged && widget.profile.role == 'site_manager')) {
+      validationRequests.value++;
+    }
+    if (sitesChanged || roundsChanged || changes.contains(SiteChange.users) ||
+        changes.contains(SiteChange.checklist)) {
+      unawaited(loadSites(includeSelection: false));
+    }
+    if (roundsChanged || changes.contains(SiteChange.selection)) {
+      unawaited(loadSelectionStatus());
+    }
+    if (widget.profile.isAdmin && changes.contains(SiteChange.unlock)) {
+      unawaited(loadUnlockCount());
+    }
   }
 
   List<Site> sites = [];
@@ -249,15 +284,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
   String? errorMessage;
   int requestVersion = 0;
   int selectionStatusRequest = 0;
+  int unlockCountRequest = 0;
+  int pendingUnlocks = 0;
+  bool hasActiveRound = false;
   String? selectionStatus;
   SiteListControls siteListControls = const SiteListControls();
 
   List<Site> get visibleSites {
     final result = sites.where((site) {
-      if (siteListControls.status != '__all__' &&
-          site.status != siteListControls.status) {
-        return false;
-      }
+      if (!siteListControls.matchesStatus(site.status)) return false;
       if (siteListControls.round == '__unassigned__' &&
           site.installationRoundId != null) {
         return false;
@@ -318,10 +353,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
     try {
       rounds = await InstallationRoundService().getRounds();
     } catch (error) {
+      checkAccessFailure(error);
       if (mounted) {
         AppFeedback.show(
           context,
-          'Could not load installation rounds: $error',
+          'Could not load installation rounds.',
           type: AppFeedbackType.error,
         );
       }
@@ -378,15 +414,46 @@ class _SitesDashboardState extends State<SitesDashboard> {
   int get completedSites =>
       sites.where((site) => site.status == 'completed').length;
 
+  void refreshSelectionActions() {
+    if (!mounted) return;
+    unawaited(loadSelectionStatus());
+    if (widget.profile.isAdmin) unawaited(loadUnlockCount());
+  }
+
+  Future<void> loadUnlockCount() async {
+    final request = ++unlockCountRequest;
+    try {
+      final count = await InstallationRoundService().countPendingUnlockRequests();
+      if (!mounted || request != unlockCountRequest) return;
+      setState(() => pendingUnlocks = count);
+    } catch (error) {
+      checkAccessFailure(error);
+      if (!mounted || request != unlockCountRequest) return;
+      setState(() => pendingUnlocks = 0);
+    }
+  }
+
   Future<void> loadSelectionStatus() async {
     final currentRequest = ++selectionStatusRequest;
     try {
-      final status = await InstallationRoundService().getSelectionStatus();
+      final service = InstallationRoundService();
+      final status = await service.getSelectionStatus();
       if (!mounted || currentRequest != selectionStatusRequest) return;
-      setState(() => selectionStatus = status);
-    } catch (_) {
+      setState(() {
+        selectionStatus = status;
+        if (status != 'draft') hasActiveRound = false;
+      });
+      if (widget.profile.role != 'client' || status != 'draft') return;
+      final rounds = await service.getRounds();
       if (!mounted || currentRequest != selectionStatusRequest) return;
-      setState(() => selectionStatus = null);
+      setState(() => hasActiveRound = rounds.any((round) => round.isActive));
+    } catch (error) {
+      checkAccessFailure(error);
+      if (!mounted || currentRequest != selectionStatusRequest) return;
+      setState(() {
+        selectionStatus = null;
+        hasActiveRound = false;
+      });
     }
   }
 
@@ -580,6 +647,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
                   showDialog<void>(
                     context: context,
                     builder: (_) => UserManagementDialog(
+                      updates: updates,
                       currentProfile: widget.profile,
                       userService: userService,
                       siteService: siteService,
@@ -620,6 +688,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenWidth = MediaQuery.of(dialogContext).size.width;
         final content = InstallationRoundsDialog(
+          updates: updates,
           roundService: InstallationRoundService(),
         );
         if (screenWidth < 600) {
@@ -642,6 +711,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenSize = MediaQuery.sizeOf(dialogContext);
         final content = InstallationSelectionDialog(
+          updates: updates,
+          onConfirmed: refreshSelectionActions,
           roundService: InstallationRoundService(),
           siteService: siteService,
         );
@@ -666,6 +737,8 @@ class _SitesDashboardState extends State<SitesDashboard> {
       builder: (BuildContext dialogContext) {
         final screenWidth = MediaQuery.of(dialogContext).size.width;
         final content = SelectionUnlockRequestsDialog(
+          updates: updates,
+          onReviewed: refreshSelectionActions,
           roundService: InstallationRoundService(),
         );
         if (screenWidth < 600) {
@@ -716,67 +789,85 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(
         context,
-        'Failed to create user: $error',
+        'Failed to create user.',
         type: AppFeedbackType.error,
       );
 
-      debugPrint('User provisioning failed: $error');
     }
   }
 
-  void showSiteDetails(Site site) {
-    final canEditChecklist =
-        widget.profile.isAdmin ||
-        (widget.profile.role == 'site_manager' &&
-            site.siteManagerId == widget.profile.id);
+  void reconcilePendingRead() {
+    if (!isRefreshing) return;
+    requestVersion++;
+    isRefreshing = false;
+    updates.invalidate(SiteChange.sites);
+  }
 
-    showDialog<void>(
+  Future<void> showSiteDetails(Site original) async {
+    openSite.value = original;
+    await showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        final screenwidth = MediaQuery.of(dialogContext).size.width;
+      builder: (dialogContext) => ValueListenableBuilder<Site?>(
+        valueListenable: openSite,
+        builder: (_, site, child) {
+          if (site == null) return const SizedBox.shrink();
+          final canEditChecklist =
+              widget.profile.isAdmin ||
+              (widget.profile.role == 'site_manager' &&
+              site.siteManagerId == widget.profile.id);
 
-        final detailsView = SiteDetailsView(
-          site: site,
-          canEdit: canEditSites,
-          canEditChecklist: canEditChecklist,
-          showAdminMetadata: widget.profile.isAdmin,
-          siteService: siteService,
-          onChecklistStatusChanged: (status) {
-            setState(() {
-              sites = sites
-                  .map(
-                    (existingSite) => existingSite.id == site.id
-                        ? existingSite.copyWith(status: status)
-                        : existingSite,
-                  )
-                  .toList();
-            });
-          },
-          onEdit: () {
-            Navigator.pop(dialogContext);
-            openSiteForm(site: site);
-          },
-          onDelete: () => deleteSite(site, dialogContext),
-          onAssignManager: () => assignSiteManager(site, dialogContext),
-          onRemoveManager: () => removeSiteManager(site, dialogContext),
-        );
+          final screenwidth = MediaQuery.of(dialogContext).size.width;
 
-        if (screenwidth < 600) {
-          return Dialog.fullscreen(child: detailsView);
-        }
+          final detailsView = SiteDetailsView(
+            updates: updates,
+            site: site,
+            canEdit: canEditSites,
+            canViewMedia: canEditChecklist || widget.profile.role == 'client',
+            canEditChecklist: canEditChecklist,
+            showAdminMetadata: widget.profile.isAdmin,
+            siteService: siteService,
+            onChecklistStatusChanged: (status) {
+              if (!mounted) return;
+              setState(() {
+                // A site read started before this save may still be in flight.
+                reconcilePendingRead();
+                sites = sites
+                    .map(
+                      (existingSite) => existingSite.id == site.id
+                          ? existingSite.copyWith(status: status)
+                          : existingSite,
+                    )
+                    .toList();
+              });
+            },
+            onEdit: () {
+              Navigator.pop(dialogContext);
+              openSiteForm(site: site);
+            },
+            onDelete: () => deleteSite(site, dialogContext),
+            onAssignManager: () => assignSiteManager(site, dialogContext),
+            onRemoveManager: () => removeSiteManager(site, dialogContext),
+          );
 
-        return Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: detailsView,
-          ),
-        );
-      },
+          if (screenwidth < 600) {
+            return Dialog.fullscreen(child: detailsView);
+          }
+
+          return Dialog(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: detailsView,
+            ),
+          );
+        },
+      ),
     );
+    if (mounted) openSite.value = null;
   }
 
   Future<void> removeSiteManager(Site site, BuildContext detailsContext) async {
@@ -787,10 +878,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         includeAdminMetadata: true,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not refresh site assignment: $error',
+        'Could not refresh site assignment.',
         type: AppFeedbackType.error,
       );
       return;
@@ -837,6 +929,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         sites = sites
             .map(
               (existingSite) => existingSite.id == updatedSite.id
@@ -852,10 +945,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not remove site manager: $error',
+        'Could not remove site manager.',
         type: AppFeedbackType.error,
       );
     }
@@ -870,10 +964,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
           )
           .toList();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not load site managers: $error',
+        'Could not load site managers.',
         type: AppFeedbackType.error,
       );
       return;
@@ -941,10 +1036,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         includeAdminMetadata: true,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not refresh site assignment: $error',
+        'Could not refresh site assignment.',
         type: AppFeedbackType.error,
       );
       return;
@@ -989,6 +1085,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         sites = sites
             .map(
               (existingSite) => existingSite.id == updatedSite.id
@@ -1005,10 +1102,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not assign site manager: $error',
+        'Could not assign site manager.',
         type: AppFeedbackType.error,
       );
     }
@@ -1022,10 +1120,11 @@ class _SitesDashboardState extends State<SitesDashboard> {
         includeAdminMetadata: true,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not check site before deletion: $error',
+        'Could not check site before deletion.',
         type: AppFeedbackType.error,
       );
       return;
@@ -1070,6 +1169,7 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         sites.removeWhere((existingSite) => existingSite.id == site.id);
       });
       if (detailsContext.mounted) Navigator.pop(detailsContext);
@@ -1080,18 +1180,22 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(
         context,
-        'Could not delete site: $error',
+        'Could not delete site.',
         type: AppFeedbackType.error,
       );
     }
   }
 
-  Future<void> loadSites({bool showRetrySuccess = false}) async {
-    unawaited(loadSelectionStatus());
+  Future<void> loadSites({
+    bool showRetrySuccess = false,
+    bool includeSelection = true,
+  }) async {
+    if (includeSelection) refreshSelectionActions();
     final currentRequest = ++requestVersion;
 
     if (!mounted) return;
@@ -1119,6 +1223,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
         hasLoadedOnce = true;
         errorMessage = null;
       });
+      final previous = openSite.value;
+      if (previous != null) {
+        final current = result.where((s) => s.id == previous.id).firstOrNull;
+        if (current == null || (widget.profile.role == 'site_manager' &&
+            previous.siteManagerId == widget.profile.id &&
+            current.siteManagerId != widget.profile.id)) {
+          openSite.value = null;
+          sessionRoutes.dismissProtectedRoutes();
+        } else {
+          openSite.value = current;
+        }
+      }
       if (showRetrySuccess) {
         AppFeedback.show(
           context,
@@ -1127,14 +1243,14 @@ class _SitesDashboardState extends State<SitesDashboard> {
         );
       }
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted || currentRequest != requestVersion) return;
 
       setState(() {
         errorMessage =
-            'Failed to load sites: $error'; // Remove $error on production
+            'Failed to load sites.';
       });
 
-      debugPrint('Failed to load sites: $error');
     } finally {
       if (mounted && currentRequest == requestVersion) {
         setState(() {
@@ -1187,8 +1303,9 @@ class _SitesDashboardState extends State<SitesDashboard> {
       if (!mounted) return;
 
       setState(() {
+        reconcilePendingRead();
         if (site == null) {
-          sites = [...sites, savedSite];
+          sites = [...sites.where((s) => s.id != savedSite.id), savedSite];
         } else {
           final index = sites.indexWhere(
             (existingSite) => existingSite.id == savedSite.id,
@@ -1207,15 +1324,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
 
       AppFeedback.show(
         context,
-        'Failed to save site data: $error',
+        'Failed to save site data.',
         type: AppFeedbackType.error,
       );
 
-      debugPrint('Failed to save site data: $error');
     }
   }
 
@@ -1251,13 +1368,15 @@ class _SitesDashboardState extends State<SitesDashboard> {
         type: AppFeedbackType.success,
       );
     } on AuthException catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not send password reset link: ${error.message}',
+        'Could not send password reset link.',
         type: AppFeedbackType.error,
       );
-    } catch (_) {
+    } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
@@ -1276,6 +1395,18 @@ class _SitesDashboardState extends State<SitesDashboard> {
         toolbarHeight: isShortViewport ? 48 : null,
         title: const Text('WILBI RP Sites'),
         actions: [
+          DashboardActionBadge(
+            profile: widget.profile,
+            sites: sites,
+            pendingUnlocks: pendingUnlocks,
+            selectionStatus: selectionStatus,
+            hasActiveRound: hasActiveRound,
+            onReview: openUnlockRequests,
+            onSelect: openInstallationSelection,
+            onAssignments: () => setState(() {
+              siteListControls = SiteListControls.outstandingAssignments;
+            }),
+          ),
           buildProfileMenu(compact: MediaQuery.sizeOf(context).width < 600),
           if (MediaQuery.sizeOf(context).width >= 600) ...[
             IconButton(

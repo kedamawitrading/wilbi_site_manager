@@ -8,6 +8,11 @@ FLUTTER_ARCHIVE_URL="https://storage.googleapis.com/flutter_infra_release/releas
 
 : "${SUPABASE_URL:?Set SUPABASE_URL in the Cloudflare build environment}"
 : "${SUPABASE_PUBLISHABLE_KEY:?Set SUPABASE_PUBLISHABLE_KEY in the Cloudflare build environment}"
+: "${APP_ENV:?Set APP_ENV=production in the Cloudflare build environment}"
+if [[ "${APP_ENV}" != "production" ]]; then
+  echo "Cloudflare production builds require APP_ENV=production" >&2
+  exit 1
+fi
 
 if [[ ! -x "${FLUTTER_ROOT}/bin/flutter" ]]; then
   mkdir -p "${FLUTTER_ROOT}"
@@ -25,5 +30,6 @@ flutter config --no-analytics
 flutter precache --web
 flutter pub get
 flutter build web --release --no-pub \
+  --dart-define="APP_ENV=${APP_ENV}" \
   --dart-define="SUPABASE_URL=${SUPABASE_URL}" \
   --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}"

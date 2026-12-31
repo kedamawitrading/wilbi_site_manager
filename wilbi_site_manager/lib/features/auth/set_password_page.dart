@@ -54,11 +54,11 @@ class _SetPasswordPageState extends State<SetPasswordPage> {
       if (!mounted) return;
 
       widget.onSetupComplete();
-    } on AuthException catch (error) {
+    } on AuthException {
       if (!mounted) return;
 
       setState(() {
-        errorMessage = error.message;
+        errorMessage = 'Unable to update your password. Please try again.';
         isLoading = false;
       });
     } catch (_) {

@@ -1,3 +1,5 @@
+import 'package:wilbi_site_manager/features/auth/session_validation.dart';
+import 'package:wilbi_site_manager/features/sites/dashboard_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:wilbi_site_manager/models/installation_round.dart';
 import 'package:wilbi_site_manager/services/installation_round_service.dart';
@@ -5,9 +7,11 @@ import 'package:wilbi_site_manager/ui/widgets/app_feedback.dart';
 import 'package:wilbi_site_manager/ui/widgets/app_alert.dart';
 
 class InstallationRoundsDialog extends StatefulWidget {
+  final DashboardUpdates updates;
   final InstallationRoundService roundService;
 
   const InstallationRoundsDialog({
+    required this.updates,
     super.key,
     required this.roundService,
   });
@@ -17,7 +21,13 @@ class InstallationRoundsDialog extends StatefulWidget {
       _InstallationRoundsDialogState();
 }
 
-class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
+class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> with RemoteRefresh<InstallationRoundsDialog> {
+  @override
+  bool get holdRefresh => isLoading;
+
+  @override
+  Future<void> refreshRemote() => loadConfiguration();
+
   List<InstallationRound> rounds = [];
   Map<String, int> assignedSiteCounts = {};
   bool isLoading = true;
@@ -32,10 +42,15 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
   @override
   void initState() {
     super.initState();
+    listenFor(widget.updates, {SiteChange.sites, SiteChange.rounds, SiteChange.selection});
     loadConfiguration();
   }
 
+  int _version = 0;
+
   Future<void> loadConfiguration({bool showRetrySuccess = false}) async {
+    if (!mounted) return;
+    final current = ++_version;
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -45,7 +60,7 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       final loadedRounds = await widget.roundService.getRounds();
       final loadedStatus = await widget.roundService.getSelectionStatus();
       final loadedCounts = await widget.roundService.getAssignedSiteCounts();
-      if (!mounted) return;
+      if (!mounted || current != _version) return;
 
       setState(() {
         rounds = loadedRounds;
@@ -61,11 +76,14 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
         );
       }
     } catch (error) {
-      if (!mounted) return;
+      checkAccessFailure(error);
+      if (!mounted || current != _version) return;
       setState(() {
-        errorMessage = 'Could not load installation rounds: $error';
+        errorMessage = 'Could not load installation rounds.';
         isLoading = false;
       });
+    } finally {
+      resumeRefresh();
     }
   }
 
@@ -102,10 +120,11 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       );
       await loadConfiguration();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not create round: $error',
+        'Could not create round.',
         type: AppFeedbackType.error,
       );
     }
@@ -142,10 +161,11 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       );
       await loadConfiguration();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not update round: $error',
+        'Could not update round.',
         type: AppFeedbackType.error,
       );
     }
@@ -175,10 +195,11 @@ class _InstallationRoundsDialogState extends State<InstallationRoundsDialog> {
       await widget.roundService.deactivateRound(round.id);
       await loadConfiguration();
     } catch (error) {
+      checkAccessFailure(error);
       if (!mounted) return;
       AppFeedback.show(
         context,
-        'Could not deactivate round: $error',
+        'Could not deactivate round.',
         type: AppFeedbackType.error,
       );
     }
