@@ -537,3 +537,73 @@ create trigger wilbi_media after insert or update or delete on public.site_media
 create trigger wilbi_profile after insert or update or delete on public.profiles
  for each row execute function public.wilbi_invalidate('profile');
 commit;
+
+-- R4. Require an Auth password change during the current mandatory setup.
+-- No password material, timestamp or client-writable evidence.
+begin;
+
+create table public.password_setup_receipts (
+  profile_id uuid primary key references public.profiles(id) on delete cascade
+);
+alter table public.password_setup_receipts enable row level security;
+revoke all on public.password_setup_receipts from public, anon, authenticated, service_role;
+
+create function public.wilbi_reset_setup_receipt() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  -- Also reset when an administrator explicitly reasserts the requirement.
+  delete from public.password_setup_receipts where profile_id = new.id;
+  return null;
+end $$;
+revoke all on function public.wilbi_reset_setup_receipt() from public, anon, authenticated, service_role;
+
+create trigger wilbi_reset_setup_receipt
+after update of must_change_password on public.profiles
+for each row execute function public.wilbi_reset_setup_receipt();
+
+create function public.wilbi_note_password_change() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  -- Serialize against rearming and completion. Leave ordinary recovery alone.
+  perform 1 from public.profiles
+    where id = new.id and must_change_password for update;
+  if not found then return null; end if;
+
+  delete from public.password_setup_receipts where profile_id = new.id;
+  if nullif(new.encrypted_password, '') is not null then
+    insert into public.password_setup_receipts(profile_id)
+      select id from public.profiles where id = new.id and is_active;
+  end if;
+  return null;
+end $$;
+revoke all on function public.wilbi_note_password_change() from public, anon, authenticated, service_role;
+
+create trigger wilbi_note_password_change
+after update of encrypted_password on auth.users
+for each row when (old.encrypted_password is distinct from new.encrypted_password)
+execute function public.wilbi_note_password_change();
+
+create or replace function public.complete_initial_password_setup()
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  actor uuid := auth.uid();
+  profile public.profiles%rowtype;
+begin
+  if not public.app_session_valid() then
+    raise exception 'Authentication is required';
+  end if;
+  select * into profile from public.profiles where id = actor for update;
+  if not found then raise exception 'User profile not found'; end if;
+  if not profile.is_active then raise exception 'Account is inactive'; end if;
+  if not profile.must_change_password then
+    raise exception 'Initial password setup is not required';
+  end if;
+
+  delete from public.password_setup_receipts where profile_id = actor;
+  if not found then raise exception 'Password setup is required'; end if;
+
+  update public.profiles set must_change_password = false, updated_at = now()
+    where id = actor;
+  return jsonb_build_object('id', actor, 'must_change_password', false);
+end $$;
+commit;
