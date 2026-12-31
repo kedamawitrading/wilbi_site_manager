@@ -7,6 +7,7 @@
 .buildlog/
 .history
 env.json
+env.*.json
 
 
 # Flutter repo-specific

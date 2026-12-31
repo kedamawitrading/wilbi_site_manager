@@ -125,6 +125,13 @@ class InstallationRoundService {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  Future<int> countPendingUnlockRequests() async {
+    return await supabase
+        .from('selection_unlock_requests')
+        .count(CountOption.exact)
+        .eq('status', 'pending');
+  }
+
   Future<List<Map<String, dynamic>>> getPendingUnlockRequests() async {
     final rows = await supabase
         .from('selection_unlock_requests')

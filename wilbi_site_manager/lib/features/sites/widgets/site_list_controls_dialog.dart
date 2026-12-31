@@ -8,6 +8,18 @@ const _unassignedValue = '__unassigned__';
 const _assignedValue = '__assigned__';
 
 class SiteListControls {
+  static const unfinished = '__unfinished__';
+  static const outstandingAssignments = SiteListControls(
+    status: unfinished,
+    assignment: _assignedValue,
+  );
+
+  bool matchesStatus(String value) => switch (status) {
+    _allValue => true,
+    unfinished => value == 'pending' || value == 'in_progress',
+    _ => status == value,
+  };
+
   final String status;
   final String round;
   final String assignment;
@@ -59,7 +71,10 @@ class SiteListControls {
     return SiteListControls(
       status: _validOrDefault(
         status,
-        const {_allValue, 'completed', 'in_progress', 'pending'},
+        {
+          _allValue, 'completed', 'in_progress', 'pending',
+          if (profile.role == 'site_manager') unfinished,
+        },
         _allValue,
       ),
       round: _validOrDefault(round, roundIds, _allValue),
@@ -157,11 +172,16 @@ class _SiteListControlsDialogState extends State<SiteListControlsDialog> {
               label: 'Installation status',
               value: status,
               onChanged: (value) => setState(() => status = value!),
-              items: const [
-                DropdownMenuItem(value: _allValue, child: Text('All statuses')),
-                DropdownMenuItem(value: 'completed', child: Text('Completed')),
-                DropdownMenuItem(value: 'in_progress', child: Text('In Progress')),
-                DropdownMenuItem(value: 'pending', child: Text('Pending')),
+              items: [
+                const DropdownMenuItem(value: _allValue, child: Text('All statuses')),
+                if (widget.profile.role == 'site_manager')
+                  const DropdownMenuItem(
+                    value: SiteListControls.unfinished,
+                    child: Text('Pending or in progress'),
+                  ),
+                const DropdownMenuItem(value: 'completed', child: Text('Completed')),
+                const DropdownMenuItem(value: 'in_progress', child: Text('In Progress')),
+                const DropdownMenuItem(value: 'pending', child: Text('Pending')),
               ],
             ),
             const SizedBox(height: 12),

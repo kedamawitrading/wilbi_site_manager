@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "WILBI - Development",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/wilbi_site_manager",
+      "program": "${workspaceFolder}/wilbi_site_manager/lib/main.dart",
+      "deviceId": "chrome",
+      "toolArgs": [
+        "--web-port=62446",
+        "--dart-define-from-file=env.dev.json"
+      ]
+    }
+  ]
+}
